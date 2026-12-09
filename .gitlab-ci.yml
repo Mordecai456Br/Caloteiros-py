@@ -116,13 +116,16 @@ deploy:
           exit 1
         fi
       done
-    - chmod 600 "$SSH_PRIVATE_KEY"
-    - mkdir -p ~/.ssh && ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
+    - mkdir -p ~/.ssh
+    - tr -d '\r' < "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+    - printf '\n' >> ~/.ssh/id_deploy
+    - chmod 600 ~/.ssh/id_deploy
+    - ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
   script:
-    - ssh -i "$SSH_PRIVATE_KEY" "$VM_USER@$VM_HOST" "mkdir -p ~/app"
-    - scp -i "$SSH_PRIVATE_KEY" docker-compose.prod.yml "$VM_USER@$VM_HOST:~/app/docker-compose.yml"
+    - ssh -i ~/.ssh/id_deploy "$VM_USER@$VM_HOST" "mkdir -p ~/app"
+    - scp -i ~/.ssh/id_deploy docker-compose.prod.yml "$VM_USER@$VM_HOST:~/app/docker-compose.yml"
     - |
-      ssh -i "$SSH_PRIVATE_KEY" "$VM_USER@$VM_HOST" "
+      ssh -i ~/.ssh/id_deploy "$VM_USER@$VM_HOST" "
         mkdir -p ~/app &&
         cd ~/app &&
         printf 'APP_IMAGE=%s\nPOSTGRES_USER=%s\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=%s\n' \
