@@ -1,0 +1,10 @@
+.git
+.gitlab-ci.yml
+venv
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+*.db
+.env
+docker-compose*.yml
