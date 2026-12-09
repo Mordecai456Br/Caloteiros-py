@@ -52,12 +52,31 @@ POSTGRES_ENUM_STATEMENTS = (
 
 def init_db() -> None:
     """Inicializa enums (PostgreSQL) e tabelas do banco de dados."""
-    if engine.dialect.name == "postgresql":
-        with engine.begin() as connection:
+    with engine.begin() as connection:
+        is_postgresql = connection.dialect.name == "postgresql"
+        if is_postgresql:
             for statement in POSTGRES_ENUM_STATEMENTS:
                 connection.execute(text(statement))
 
-    Base.metadata.create_all(bind=engine)
+        Base.metadata.create_all(bind=connection)
+        if is_postgresql:
+            # Keep Data API grants from becoming visible at table creation.
+            roles = connection.scalars(text(
+                "SELECT rolname FROM pg_roles "
+                "WHERE rolname IN ('anon', 'authenticated')"
+            ))
+            preparer = connection.dialect.identifier_preparer
+            grantees = ["PUBLIC"]
+            grantees.extend(preparer.quote_identifier(role) for role in roles)
+            tables = ", ".join(
+                preparer.format_table(table)
+                for table in Base.metadata.sorted_tables
+            )
+            connection.exec_driver_sql(
+                f"REVOKE ALL PRIVILEGES ON TABLE {tables} "
+                f"FROM {', '.join(grantees)}"
+            )
+
     logger.info("Schema do banco de dados inicializado com sucesso.")
 
 
