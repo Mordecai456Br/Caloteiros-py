@@ -54,6 +54,7 @@ def setup_test_database(
         health_router, "check_database_connection", lambda: True
     )
     monkeypatch.setattr("app.main.check_database_connection", lambda: True)
+    monkeypatch.setattr("app.main.init_db", lambda: None)
 
     yield
 

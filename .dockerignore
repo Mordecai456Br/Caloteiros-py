@@ -7,4 +7,8 @@ __pycache__
 .pytest_cache
 *.db
 .env
+.env.*
+!.env.example
+supabase/.temp
+supabase/.branches
 docker-compose*.yml

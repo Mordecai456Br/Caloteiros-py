@@ -44,3 +44,10 @@ def check_database_connection() -> bool:
         raise DatabaseConnectionError(
             "Banco de dados indisponível no momento."
         ) from exc
+
+
+def init_db() -> None:
+    """Garante que as tabelas e enums existam no banco."""
+    import app.models  # noqa: F401
+
+    Base.metadata.create_all(bind=engine)
