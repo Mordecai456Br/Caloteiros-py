@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     Enum as SqlEnum,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
@@ -36,6 +37,7 @@ class LoanRequestStatus(str, enum.Enum):
 
 class LoanRequest(Base):
     __tablename__ = "loan_request"
+    __table_args__ = (Index("idx_loan_request_user_id", "userId"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

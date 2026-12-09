@@ -13,6 +13,7 @@ from sqlalchemy import (
     Enum as SqlEnum,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     Numeric,
     func,
@@ -35,6 +36,7 @@ class InstallmentStatus(str, enum.Enum):
 
 class Installment(Base):
     __tablename__ = "installments"
+    __table_args__ = (Index("idx_installments_loan_id", "loanId"),)
 
     id: Mapped[int] = mapped_column(
         "id",

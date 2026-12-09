@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     Text,
     func,
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 
 class Payment(Base):
     __tablename__ = "payments"
+    __table_args__ = (Index("idx_payments_installment_id", "installmentId"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
