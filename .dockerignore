@@ -1,0 +1,14 @@
+.git
+.gitlab-ci.yml
+venv
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+*.db
+.env
+.env.*
+!.env.example
+supabase/.temp
+supabase/.branches
+docker-compose*.yml

@@ -9,6 +9,12 @@ __pycache__/
 
 # Variáveis de ambiente
 .env
+.env.*
+!.env.example
+
+# Supabase: arquivos temporários e segredos locais
+supabase/.temp/
+supabase/.branches/
 
 # Pacotes e artefatos de build/testes
 dist/

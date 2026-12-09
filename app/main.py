@@ -11,7 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 import uvicorn
 
 from app.core.config import settings
-from app.core.database import check_database_connection
+from app.core.database import check_database_connection, init_db
 from app.core.exceptions import AppException, DatabaseConnectionError
 from app.routers import (
     health,
@@ -58,7 +58,8 @@ def _error_response(
 async def lifespan(app: FastAPI):
     try:
         check_database_connection()
-        logger.info("Conexão com o banco Supabase estabelecida com sucesso!")
+        init_db()
+        logger.info("Conexão com o banco de dados estabelecida com sucesso!")
     except DatabaseConnectionError as exc:
         logger.error(
             "Não foi possível conectar ao banco na inicialização: %s",
@@ -82,6 +83,9 @@ async def request_context_middleware(request: Request, call_next):
     duration_ms = (time.perf_counter() - start_time) * 1000
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Process-Time"] = f"{duration_ms:.2f}ms"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
     logger.info(
         "[%s] %s %s -> %s (%.2fms)",
         request_id,

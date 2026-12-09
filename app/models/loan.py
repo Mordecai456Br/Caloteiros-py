@@ -71,7 +71,7 @@ class Loan(Base):
         SqlEnum(
             LoanStatus,
             name="loan_status",
-            create_type=False,
+            create_type=True,
             values_callable=lambda obj: [e.value for e in obj],
         ),
         nullable=False,

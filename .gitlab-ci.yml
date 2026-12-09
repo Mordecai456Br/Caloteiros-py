@@ -8,25 +8,30 @@ workflow:
 
 stages:
   - build
-  - test
   - lint
+  - test
+  - docker-build
+  - docker-push
+  - deploy
 
 image: python:3.12-slim
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  IMAGE_TAG: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  IMAGE_LATEST: "$CI_REGISTRY_IMAGE:latest"
 
 cache:
   key: "$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/pip/
 
-before_script:
-  - python --version
-  - pip install -r requirements.txt
-
+# ---------------------- FASE 1: CI ----------------------
 build:
   stage: build
+  before_script:
+    - python --version
+    - pip install -r requirements.txt
   script:
     - python -m compileall -q app
     - python -m build
@@ -35,8 +40,19 @@ build:
       - dist/
     expire_in: 1 week
 
+lint:
+  stage: lint
+  before_script:
+    - python --version
+    - pip install -r requirements.txt
+  script:
+    - flake8 app tests
+
 test:
   stage: test
+  before_script:
+    - python --version
+    - pip install -r requirements.txt
   script:
     - pytest -v --junitxml=report.xml
   artifacts:
@@ -44,7 +60,74 @@ test:
     reports:
       junit: report.xml
 
-lint:
-  stage: lint
+# ---------------------- FASE 2: CD ----------------------
+.docker:
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  cache: []
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+docker-build:
+  extends: .docker
+  stage: docker-build
   script:
-    - flake8 app tests
+    - docker build -t "$IMAGE_TAG" .
+    - docker save "$IMAGE_TAG" -o imagem.tar
+  artifacts:
+    paths:
+      - imagem.tar
+    expire_in: 1 hour
+
+docker-push:
+  extends: .docker
+  stage: docker-push
+  script:
+    - docker load -i imagem.tar
+    - docker tag "$IMAGE_TAG" "$IMAGE_LATEST"
+    - docker push "$IMAGE_TAG"
+    - docker push "$IMAGE_LATEST"
+
+deploy:
+  stage: deploy
+  image: alpine:3.20
+  cache: []
+  # Variáveis necessárias em Settings > CI/CD > Variables:
+  #   SSH_PRIVATE_KEY (tipo File, Protected)
+  #   VM_HOST (Protected)
+  #   VM_USER (Protected)
+  #   POSTGRES_USER (Protected)
+  #   POSTGRES_PASSWORD (Protected + Masked)
+  #   POSTGRES_DB (Protected)
+  #   REGISTRY_DEPLOY_USER (Protected)
+  #   REGISTRY_DEPLOY_TOKEN (Protected + Masked)
+  before_script:
+    - apk add --no-cache openssh-client
+    - chmod 600 "$SSH_PRIVATE_KEY"
+    - mkdir -p ~/.ssh && ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
+  script:
+    - ssh -i "$SSH_PRIVATE_KEY" "$VM_USER@$VM_HOST" "mkdir -p ~/app"
+    - scp -i "$SSH_PRIVATE_KEY" docker-compose.prod.yml "$VM_USER@$VM_HOST:~/app/docker-compose.yml"
+    - |
+      ssh -i "$SSH_PRIVATE_KEY" "$VM_USER@$VM_HOST" "
+        mkdir -p ~/app &&
+        cd ~/app &&
+        printf 'APP_IMAGE=%s\nPOSTGRES_USER=%s\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=%s\n' \
+          '$IMAGE_TAG' '$POSTGRES_USER' '$POSTGRES_PASSWORD' '$POSTGRES_DB' > .env &&
+        echo '$REGISTRY_DEPLOY_TOKEN' | docker login -u '$REGISTRY_DEPLOY_USER' --password-stdin $CI_REGISTRY &&
+        docker compose pull &&
+        docker compose up -d &&
+        docker image prune -f &&
+        sleep 10 &&
+        curl -fsS http://127.0.0.1:8000/health
+      "
+  environment:
+    name: production
+    url: https://calotiei.begodex.com
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
