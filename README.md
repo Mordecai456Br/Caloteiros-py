@@ -74,7 +74,9 @@ app/
 
 ### 1. Pré-requisitos
 - **Python 3.11+** (recomendado Python 3.12)
-- Acesso a uma instância PostgreSQL / projeto no **Supabase**
+- **Docker** (Docker Desktop no Windows/macOS ou Docker Engine no Linux) — necessário para rodar o **Supabase local**
+- **Node.js / npx** (ou [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) instalado globalmente)
+- *(Opcional)* Acesso a um projeto hospedado no **Supabase Cloud**, caso prefira não rodar localmente
 
 ### 2. Clonar o repositório e criar o ambiente virtual
 
@@ -101,7 +103,41 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 4. Configurar as variáveis de ambiente (`.env`)
+### 4. Subir o Supabase Local e Inicializar o Banco
+
+O projeto já inclui a configuração do Supabase local em `supabase/` e a migration inicial em [`supabase/migrations/20261208000000_init_schema.sql`](supabase/migrations/20261208000000_init_schema.sql).
+
+Com o **Docker** em execução, inicie a stack local do Supabase:
+
+```powershell
+npx --yes supabase start
+```
+
+Na primeira execução, o Docker baixará as imagens necessárias e aplicará automaticamente a migration criando os enums e as tabelas (`users`, `loan_request`, `loans`, `installments`, `payments`).
+
+Ao finalizar, você terá acesso local a:
+- **PostgreSQL:** `127.0.0.1:54322` (usuário `postgres`, senha `postgres`, banco `postgres`)
+- **Supabase Studio (interface web):** [http://127.0.0.1:54323](http://127.0.0.1:54323)
+
+Comandos úteis do Supabase local:
+
+```powershell
+# Verificar status e URLs/credenciais locais
+npx --yes supabase status
+
+# Parar os containers (mantendo os dados)
+npx --yes supabase stop
+
+# Resetar o banco e reaplicar todas as migrations do zero
+npx --yes supabase db reset
+```
+
+> **Alternativa via Python:** Caso esteja usando uma instância PostgreSQL externa/limpa sem rodar `supabase db reset`, você também pode inicializar os enums e tabelas executando:
+> ```powershell
+> .\.venv\Scripts\python.exe -m app.core.init_db
+> ```
+
+### 5. Configurar as variáveis de ambiente (`.env`)
 
 Copie o arquivo de exemplo `.env.example` para `.env` na raiz do projeto:
 
@@ -109,17 +145,19 @@ Copie o arquivo de exemplo `.env.example` para `.env` na raiz do projeto:
 Copy-Item .env.example .env
 ```
 
-Edite o arquivo `.env` com as credenciais do seu banco no Supabase (utilizando o host do **Session Pooler** para compatibilidade com IPv4):
+O `.env.example` já vem pré-configurado para o **Supabase local**:
 
 ```env
-DB_HOST=aws-0-us-east-1.pooler.supabase.com
-DB_PORT=5432
+DB_HOST=127.0.0.1
+DB_PORT=54322
 DB_NAME=postgres
-DB_USER=postgres.hlcbbucomceymrcoqecp
-DB_PASSWORD=sua_senha_aqui
+DB_USER=postgres
+DB_PASSWORD=postgres
 ```
 
-### 5. Executar a aplicação
+*(Caso queira conectar ao Supabase hospedado, substitua pelos dados do Session Pooler do seu projeto no `.env`.)*
+
+### 6. Executar a aplicação
 
 Você pode iniciar o servidor de desenvolvimento de qualquer uma das formas abaixo:
 
