@@ -134,8 +134,17 @@ deploy:
         docker compose pull &&
         docker compose up -d &&
         docker image prune -f &&
-        sleep 10 &&
-        curl -fsS http://127.0.0.1:8000/health
+        i=0 &&
+        until curl -fsS http://127.0.0.1:8000/health; do
+          i=\$((i+1))
+          if [ \"\$i\" -ge 15 ]; then
+            echo 'ERRO: API nao respondeu ao /health apos 30s.'
+            docker compose ps
+            docker compose logs --tail=50 api
+            exit 1
+          fi
+          sleep 2
+        done
       "
   environment:
     name: production

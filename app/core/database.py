@@ -50,4 +50,9 @@ def init_db() -> None:
     """Garante que as tabelas e enums existam no banco."""
     import app.models  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text("SELECT pg_advisory_xact_lock(847291)"))
+            Base.metadata.create_all(bind=conn)
+    else:
+        Base.metadata.create_all(bind=engine)
