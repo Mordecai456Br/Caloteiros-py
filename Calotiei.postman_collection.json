@@ -1,0 +1,817 @@
+{
+  "info": {
+    "_postman_id": "c4l0t1e1-b3g0-d3x0-h0wn-y0p4ym3nt500",
+    "name": "Calotiei API — Howny Payments (Begodex)",
+    "description": "Collection completa e pronta para uso da API Calotiei (gerenciamento de empréstimos, solicitações, parcelas e pagamentos).\n\nBase URL padrão: https://calotiei.begodex.com\n\nDica: Execute os endpoints na ordem (Criar conta -> Solicitar empréstimo -> Aprovar solicitação -> Listar parcelas -> Registrar pagamento). Os scripts de teste salvam automaticamente os IDs nas variáveis da Collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://calotiei.begodex.com",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loan_request_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loan_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "installment_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "payment_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Healthcheck & Status",
+      "description": "Verificação de disponibilidade da API e conexão com o banco de dados PostgreSQL.",
+      "item": [
+        {
+          "name": "Verificar status da API (Raiz)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/",
+              "host": ["{{base_url}}"],
+              "path": [""]
+            }
+          }
+        },
+        {
+          "name": "Verificar saúde da API e banco (/health)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Users (Usuários)",
+      "description": "Cadastro, consulta, listagem com filtros e atualização de clientes.",
+      "item": [
+        {
+          "name": "Criar conta (Cadastrar usuário)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('user_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Maria Silva\",\n  \"phone\": \"11999998888\",\n  \"email\": \"maria@begodex.com\",\n  \"notes\": \"Cliente cadastrada via Postman\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": ["{{base_url}}"],
+              "path": ["users"]
+            }
+          }
+        },
+        {
+          "name": "Listar usuários (com filtros e paginação)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users?page=1&limit=20&sort_by=created_at&order=desc",
+              "host": ["{{base_url}}"],
+              "path": ["users"],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "Maria",
+                  "disabled": true,
+                  "description": "Filtrar por nome"
+                },
+                {
+                  "key": "search",
+                  "value": "Maria",
+                  "disabled": true,
+                  "description": "Busca textual em nome, telefone ou e-mail"
+                },
+                {
+                  "key": "start_date",
+                  "value": "2026-12-01",
+                  "disabled": true,
+                  "description": "Data inicial de cadastro (YYYY-MM-DD)"
+                },
+                {
+                  "key": "end_date",
+                  "value": "2026-12-31",
+                  "disabled": true,
+                  "description": "Data final de cadastro (YYYY-MM-DD)"
+                },
+                {
+                  "key": "sort_by",
+                  "value": "created_at",
+                  "description": "name | phone | email | created_at"
+                },
+                {
+                  "key": "order",
+                  "value": "desc",
+                  "description": "asc | desc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Buscar usuário por ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Editar usuário",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Maria Silva Souza\",\n  \"notes\": \"Dados atualizados\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["users", "{{user_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Loan Requests (Solicitações de Empréstimo)",
+      "description": "Abertura, edição, listagem, aprovação (que cria o empréstimo e as parcelas) e negação de solicitações.",
+      "item": [
+        {
+          "name": "Solicitar empréstimo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('loan_request_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"request_amount\": 1000.00,\n  \"pix_key\": \"11999998888\",\n  \"installment_count\": 2,\n  \"first_due_date\": \"2027-01-10\",\n  \"description\": \"Capital de giro\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/loan-requests",
+              "host": ["{{base_url}}"],
+              "path": ["loan-requests"]
+            }
+          }
+        },
+        {
+          "name": "Listar solicitações de empréstimo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loan-requests?page=1&limit=20&sort_by=created_at&order=desc",
+              "host": ["{{base_url}}"],
+              "path": ["loan-requests"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending",
+                  "disabled": true,
+                  "description": "pending | approved | denied"
+                },
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "start_date",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "end_date",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "sort_by",
+                  "value": "created_at",
+                  "description": "created_at | request_amount | first_due_date | status"
+                },
+                {
+                  "key": "order",
+                  "value": "desc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Buscar solicitação por ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loan-requests/{{loan_request_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["loan-requests", "{{loan_request_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Editar solicitação pendente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_amount\": 1200.00,\n  \"installment_count\": 3,\n  \"description\": \"Valor ajustado pelo cliente\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/loan-requests/{{loan_request_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["loan-requests", "{{loan_request_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Aprovar empréstimo (gera Loan + Parcelas)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"total_to_receive\": 1200.00,\n  \"load_date\": \"2026-12-09\",\n  \"installment_count\": 2,\n  \"first_due_date\": \"2027-01-10\",\n  \"notes\": \"Aprovado com 20% de juros\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/loan-requests/{{loan_request_id}}/approve",
+              "host": ["{{base_url}}"],
+              "path": ["loan-requests", "{{loan_request_id}}", "approve"]
+            }
+          }
+        },
+        {
+          "name": "Negar solicitação de empréstimo",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loan-requests/{{loan_request_id}}/deny",
+              "host": ["{{base_url}}"],
+              "path": ["loan-requests", "{{loan_request_id}}", "deny"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Loans (Empréstimos)",
+      "description": "Consulta de contratos de empréstimos concedidos e registro manual.",
+      "item": [
+        {
+          "name": "Listar empréstimos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    if (data.items && data.items.length > 0) {",
+                  "        pm.collectionVariables.set('loan_id', data.items[0].id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loans?page=1&limit=20&sort_by=load_date&order=desc",
+              "host": ["{{base_url}}"],
+              "path": ["loans"],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "active",
+                  "disabled": true,
+                  "description": "active | open | in progress | paid"
+                },
+                {
+                  "key": "start_date",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "end_date",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "min_amount",
+                  "value": "100",
+                  "disabled": true
+                },
+                {
+                  "key": "max_amount",
+                  "value": "5000",
+                  "disabled": true
+                },
+                {
+                  "key": "sort_by",
+                  "value": "load_date",
+                  "description": "load_date | principal_amount | total_to_receive | amount_received | status"
+                },
+                {
+                  "key": "order",
+                  "value": "desc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Buscar empréstimo por ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/loans/{{loan_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["loans", "{{loan_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Registrar empréstimo manualmente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('loan_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loan_request_id\": \"{{loan_request_id}}\",\n  \"principal_amount\": 1000.00,\n  \"total_to_receive\": 1200.00,\n  \"load_date\": \"2026-12-09\",\n  \"installment_count\": 2,\n  \"first_due_date\": \"2027-01-10\",\n  \"notes\": \"Empréstimo registrado manualmente\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/loans",
+              "host": ["{{base_url}}"],
+              "path": ["loans"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Installments (Parcelas / Contas a Receber)",
+      "description": "Acompanhamento de parcelas abertas, vencidas e atualização de valor/vencimento.",
+      "item": [
+        {
+          "name": "Listar parcelas (Contas a Receber)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    if (data.items && data.items.length > 0) {",
+                  "        pm.collectionVariables.set('installment_id', String(data.items[0].id));",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/installments?page=1&limit=20&sort_by=due_date&order=asc",
+              "host": ["{{base_url}}"],
+              "path": ["installments"],
+              "query": [
+                {
+                  "key": "loan_id",
+                  "value": "{{loan_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "pending",
+                  "disabled": true,
+                  "description": "open | partially_paid | paid | pending | overdue"
+                },
+                {
+                  "key": "start_date",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "end_date",
+                  "value": "2027-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "sort_by",
+                  "value": "due_date",
+                  "description": "due_date | number | amount | created_at | status"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Buscar parcela por ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/installments/{{installment_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["installments", "{{installment_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Editar valor ou vencimento da parcela",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 650.00,\n  \"due_date\": \"2027-01-15\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/installments/{{installment_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["installments", "{{installment_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Payments (Pagamentos)",
+      "description": "Registro de pagamentos (parciais ou totais), consulta e estorno com recálculo automático.",
+      "item": [
+        {
+          "name": "Registrar pagamento de parcela",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.collectionVariables.set('payment_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"installment_id\": {{installment_id}},\n  \"loan_id\": \"{{loan_id}}\",\n  \"amount\": 300.00,\n  \"received_at\": \"2026-12-09\",\n  \"receipt_key\": \"E12345678202612091200\",\n  \"description\": \"Pagamento parcial via Pix\",\n  \"sender_pix_key\": \"11999998888\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/payments",
+              "host": ["{{base_url}}"],
+              "path": ["payments"]
+            }
+          }
+        },
+        {
+          "name": "Listar pagamentos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/payments?page=1&limit=20&sort_by=created_at&order=desc",
+              "host": ["{{base_url}}"],
+              "path": ["payments"],
+              "query": [
+                {
+                  "key": "installment_id",
+                  "value": "{{installment_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "loan_id",
+                  "value": "{{loan_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "start_date",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "end_date",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "sort_by",
+                  "value": "created_at",
+                  "description": "created_at | received_at | amount"
+                },
+                {
+                  "key": "order",
+                  "value": "desc"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Buscar pagamento por ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/payments/{{payment_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["payments", "{{payment_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Estornar / excluir pagamento",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/payments/{{payment_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["payments", "{{payment_id}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
