@@ -7,11 +7,11 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = True
 
-    DB_HOST: str = "aws-0-us-east-1.pooler.supabase.com"
-    DB_PORT: int = 5432
+    DB_HOST: str = "127.0.0.1"
+    DB_PORT: int = 54322
     DB_NAME: str = "postgres"
-    DB_USER: str = "postgres.hlcbbucomceymrcoqecp"
-    DB_PASSWORD: str = ""
+    DB_USER: str = "postgres"
+    DB_PASSWORD: str = "postgres"
     DATABASE_URL: str | None = None
 
     model_config = SettingsConfigDict(

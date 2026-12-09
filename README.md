@@ -74,7 +74,9 @@ app/
 
 ### 1. Pré-requisitos
 - **Python 3.11+** (recomendado Python 3.12)
-- Acesso a uma instância PostgreSQL / projeto no **Supabase**
+- **Docker** (Docker Desktop no Windows/macOS ou Docker Engine no Linux) — necessário para rodar o **Supabase local**
+- **Node.js / npx** (ou [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) instalado globalmente)
+- *(Opcional)* Acesso a um projeto hospedado no **Supabase Cloud**, caso prefira não rodar localmente
 
 ### 2. Clonar o repositório e criar o ambiente virtual
 
@@ -101,7 +103,61 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 4. Configurar as variáveis de ambiente (`.env`)
+### 4. Subir o Supabase Local e Inicializar o Banco
+
+O projeto já inclui a configuração do Supabase local em `supabase/` e a migration inicial em [`supabase/migrations/20261208000000_init_schema.sql`](supabase/migrations/20261208000000_init_schema.sql).
+
+Com o **Docker** em execução, inicie a stack local do Supabase:
+
+**Via npx:**
+
+```powershell
+npx --yes supabase start
+```
+
+**Com a Supabase CLI instalada globalmente:**
+
+```powershell
+supabase start
+```
+
+Na primeira execução, o Docker baixará as imagens necessárias e aplicará automaticamente as migrations, criando os enums e as tabelas (`users`, `loan_request`, `loans`, `installments`, `payments`).
+
+As migrations restringem o acesso de `anon` e `authenticated` às cinco tabelas. Se o banco já tiver a migration inicial aplicada, aplique também `20261209000000_restrict_data_api.sql`. O FastAPI acessa as tabelas pela conexão direta com o PostgreSQL.
+
+Ao finalizar, você terá acesso local a:
+- **PostgreSQL:** `127.0.0.1:54322` (usuário `postgres`, senha `postgres`, banco `postgres`)
+- **Supabase Studio (interface web):** [http://127.0.0.1:54323](http://127.0.0.1:54323)
+
+Comandos úteis do Supabase local:
+
+**Via npx:**
+
+```powershell
+# Verificar status e URLs/credenciais locais
+npx --yes supabase status
+
+# Parar os containers (mantendo os dados)
+npx --yes supabase stop
+
+# Resetar o banco e reaplicar todas as migrations do zero
+npx --yes supabase db reset
+```
+
+**Com a Supabase CLI instalada globalmente:**
+
+```powershell
+# Verificar status e URLs/credenciais locais
+supabase status
+
+# Parar os containers (mantendo os dados)
+supabase stop
+
+# Resetar o banco e reaplicar todas as migrations do zero
+supabase db reset
+```
+
+### 5. Configurar as variáveis de ambiente (`.env`)
 
 Copie o arquivo de exemplo `.env.example` para `.env` na raiz do projeto:
 
@@ -109,17 +165,25 @@ Copie o arquivo de exemplo `.env.example` para `.env` na raiz do projeto:
 Copy-Item .env.example .env
 ```
 
-Edite o arquivo `.env` com as credenciais do seu banco no Supabase (utilizando o host do **Session Pooler** para compatibilidade com IPv4):
+O `.env.example` já vem pré-configurado para o **Supabase local**:
 
 ```env
-DB_HOST=aws-0-us-east-1.pooler.supabase.com
-DB_PORT=5432
+DB_HOST=127.0.0.1
+DB_PORT=54322
 DB_NAME=postgres
-DB_USER=postgres.hlcbbucomceymrcoqecp
-DB_PASSWORD=sua_senha_aqui
+DB_USER=postgres
+DB_PASSWORD=postgres
 ```
 
-### 5. Executar a aplicação
+Para usar um **PostgreSQL externo**, substitua os valores de `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD` no `.env` pelas credenciais externas. No Supabase hospedado, use os dados do Session Pooler do seu projeto. Se `DATABASE_URL` estiver definida no ambiente ou no `.env`, ela tem prioridade sobre essas variáveis.
+
+**Inicialização via Python:** após configurar as credenciais externas, execute na raiz do projeto, com o ambiente virtual ativo, para criar os enums, tabelas e índices em um banco vazio:
+
+```powershell
+python -m app.core.init_db
+```
+
+### 6. Executar a aplicação
 
 Você pode iniciar o servidor de desenvolvimento de qualquer uma das formas abaixo:
 
