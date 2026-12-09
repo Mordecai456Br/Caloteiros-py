@@ -108,6 +108,14 @@ deploy:
   #   REGISTRY_DEPLOY_TOKEN (Protected + Masked)
   before_script:
     - apk add --no-cache openssh-client
+    - |
+      for var in SSH_PRIVATE_KEY VM_HOST VM_USER POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB REGISTRY_DEPLOY_USER REGISTRY_DEPLOY_TOKEN; do
+        eval val=\$$var
+        if [ -z "$val" ]; then
+          echo "ERRO: Variavel de CI/CD '$var' esta vazia! Confira Settings > CI/CD > Variables e se a branch '$CI_COMMIT_BRANCH' esta Protected."
+          exit 1
+        fi
+      done
     - chmod 600 "$SSH_PRIVATE_KEY"
     - mkdir -p ~/.ssh && ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
   script:
