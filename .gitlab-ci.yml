@@ -129,8 +129,12 @@ deploy:
       ssh -i ~/.ssh/id_deploy "$VM_USER@$VM_HOST" "
         mkdir -p ~/app &&
         cd ~/app &&
-        printf 'APP_IMAGE=%s\nPOSTGRES_USER=%s\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=%s\n' \
-          '$IMAGE_TAG' '$POSTGRES_USER' '$POSTGRES_PASSWORD' '$POSTGRES_DB' > .env &&
+        EXISTING_JWT=\$(grep '^JWT_SECRET=' .env 2>/dev/null | cut -d= -f2- || true) &&
+        RESOLVED_JWT='${JWT_SECRET}' &&
+        if [ -z \"\$RESOLVED_JWT\" ]; then RESOLVED_JWT=\"\$EXISTING_JWT\"; fi &&
+        if [ -z \"\$RESOLVED_JWT\" ]; then RESOLVED_JWT=\$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 48); fi &&
+        printf 'APP_IMAGE=%s\nPOSTGRES_USER=%s\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=%s\nJWT_SECRET=%s\nAPI_CLIENT_KEY=%s\nBOOTSTRAP_ADMIN_EMAIL=%s\nBOOTSTRAP_ADMIN_PASSWORD=%s\n' \
+          '$IMAGE_TAG' '$POSTGRES_USER' '$POSTGRES_PASSWORD' '$POSTGRES_DB' \"\$RESOLVED_JWT\" '${API_CLIENT_KEY}' '${BOOTSTRAP_ADMIN_EMAIL}' '${BOOTSTRAP_ADMIN_PASSWORD}' > .env &&
         echo '$REGISTRY_DEPLOY_TOKEN' | docker login -u '$REGISTRY_DEPLOY_USER' --password-stdin $CI_REGISTRY &&
         docker compose pull &&
         docker compose up -d db &&
