@@ -5,6 +5,7 @@ import uuid
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -14,12 +15,16 @@ from app.core.config import settings
 from app.core.database import check_database_connection, init_db
 from app.core.exceptions import AppException, DatabaseConnectionError
 from app.routers import (
+    auth,
+    finance_v2,
     health,
     installments,
     loan_requests,
     loans,
     payments,
+    sharing,
     users,
+    workspace_entities,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -72,6 +77,21 @@ app = FastAPI(
     title=settings.APP_NAME,
     debug=settings.DEBUG,
     lifespan=lifespan,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=(
+        [
+            origin.strip()
+            for origin in settings.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+        if isinstance(settings.CORS_ORIGINS, str)
+        else list(settings.CORS_ORIGINS)
+    ),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -204,6 +224,10 @@ app.include_router(loan_requests.router)
 app.include_router(loans.router)
 app.include_router(installments.router)
 app.include_router(payments.router)
+app.include_router(auth.router)
+app.include_router(workspace_entities.router)
+app.include_router(finance_v2.router)
+app.include_router(sharing.router)
 
 
 @app.get("/", tags=["Root"])

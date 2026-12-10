@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    String,
     func,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -60,6 +61,19 @@ class Installment(Base):
         "amount",
         Numeric,
         nullable=False,
+    )
+    paid_amount: Mapped[Decimal] = mapped_column(
+        "paidAmount",
+        Numeric,
+        nullable=False,
+        default=Decimal("0.00"),
+        server_default="0.00",
+    )
+    ui_status: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+        default="pending",
+        server_default="pending",
     )
     due_date: Mapped[date] = mapped_column(
         "dueDate",
