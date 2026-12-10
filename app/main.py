@@ -102,6 +102,8 @@ def _bootstrap_global_admin() -> None:
             if changed:
                 db.commit()
                 logger.info("Admin global sincronizado: %s", email)
+            else:
+                logger.info("Admin global verificado e ativo: %s", email)
             return
 
         existing_global = db.scalar(

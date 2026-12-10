@@ -47,6 +47,9 @@ create table if not exists public.auth_accounts (
   constraint auth_accounts_pkey primary key (id)
 );
 
+alter table public.auth_accounts
+  add column if not exists is_global_admin boolean not null default false;
+
 create table if not exists public.refresh_tokens (
   id uuid not null default gen_random_uuid(),
   account_id uuid not null references public.auth_accounts(id) on delete cascade,
@@ -69,6 +72,9 @@ create table if not exists public.account_requests (
   reviewed_at timestamptz null,
   constraint account_requests_pkey primary key (id)
 );
+
+alter table public.account_requests
+  add column if not exists approved_account_id uuid null references public.auth_accounts(id) on delete set null;
 
 create table if not exists public.workspace_members (
   id uuid not null default gen_random_uuid(),
@@ -135,6 +141,11 @@ create table if not exists public.share_links (
   created_at timestamptz not null default now(),
   constraint share_links_pkey primary key (id)
 );
+
+alter table public.share_links
+  add column if not exists pin_version integer not null default 1,
+  add column if not exists failed_pin_attempts integer not null default 0,
+  add column if not exists locked_until timestamptz null;
 
 create table if not exists public.notifications (
   id uuid not null default gen_random_uuid(),
