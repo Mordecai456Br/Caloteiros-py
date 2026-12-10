@@ -48,7 +48,14 @@ frontend-build:
     - apk add --no-cache git
   script:
     - rm -rf frontend_dist .frontend-repo
-    - git clone --depth 1 --branch "${FRONTEND_REPO_BRANCH:-main}" "${FRONTEND_REPO_URL:-https://github.com/Mordecai456Br/Calotiei-Frontend.git}" .frontend-repo
+    - |
+      REPO_URL="${FRONTEND_REPO_URL:-https://github.com/Mordecai456Br/Calotiei-Frontend.git}"
+      if [ -n "${FRONTEND_REPO_TOKEN:-}" ]; then
+        AUTH_URL="$(echo "$REPO_URL" | sed "s#^https://#https://x-access-token:${FRONTEND_REPO_TOKEN}@#")"
+      else
+        AUTH_URL="$REPO_URL"
+      fi
+      git clone --depth 1 --branch "${FRONTEND_REPO_BRANCH:-main}" "$AUTH_URL" .frontend-repo
     - cd .frontend-repo
     - npm ci
     - VITE_API_URL="/api" VITE_API_CLIENT_KEY="${API_CLIENT_KEY:-}" npm run build
