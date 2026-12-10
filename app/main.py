@@ -73,9 +73,37 @@ def _bootstrap_global_admin() -> None:
     email = settings.BOOTSTRAP_ADMIN_EMAIL.strip().lower()
     password = settings.BOOTSTRAP_ADMIN_PASSWORD
     if not email or not password:
+        logger.info(
+            "Bootstrap de admin global ignorado (variáveis não definidas)."
+        )
         return
     db = SessionLocal()
     try:
+        from sqlalchemy import func
+        from app.core.security import verify_password
+
+        existing_by_email = db.scalar(
+            select(AuthAccount).where(func.lower(AuthAccount.email) == email)
+        )
+        if existing_by_email is not None:
+            changed = False
+            if not existing_by_email.is_global_admin:
+                existing_by_email.is_global_admin = True
+                changed = True
+            if existing_by_email.role != "admin":
+                existing_by_email.role = "admin"
+                changed = True
+            if existing_by_email.status != "active":
+                existing_by_email.status = "active"
+                changed = True
+            if not verify_password(password, existing_by_email.password_hash):
+                existing_by_email.password_hash = hash_password(password)
+                changed = True
+            if changed:
+                db.commit()
+                logger.info("Admin global sincronizado: %s", email)
+            return
+
         existing_global = db.scalar(
             select(AuthAccount.id)
             .where(AuthAccount.is_global_admin.is_(True))
@@ -111,6 +139,8 @@ def _bootstrap_global_admin() -> None:
         )
         db.commit()
         logger.info("Admin global inicial criado: %s", email)
+    except IntegrityError:
+        db.rollback()
     finally:
         db.close()
 
