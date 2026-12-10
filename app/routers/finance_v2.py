@@ -339,8 +339,14 @@ def create_loan_v2(
     rate, total = compute_pricing(
         payload.principal_amount, payload.interest_rate, payload.agreed_total
     )
-    inst_count = 1 if payload.modality == "single" else payload.installments_count
-    frequency = None if payload.modality == "single" else (payload.frequency or "monthly")
+    inst_count = (
+        1 if payload.modality == "single" else payload.installments_count
+    )
+    frequency = (
+        None
+        if payload.modality == "single"
+        else (payload.frequency or "monthly")
+    )
     code = f"EMP-{secrets.randbelow(9000) + 1000}"
 
     loan = Loan(
@@ -375,7 +381,9 @@ def create_loan_v2(
         subject_type="loan",
         subject_id=str(loan.id),
         title="Empréstimo criado",
-        description=f"{loan.title} ({loan.code}) no valor total de R$ {total}.",
+        description=(
+            f"{loan.title} ({loan.code}) no valor total de R$ {total}."
+        ),
         actor=account.name,
         event_type="info",
     )
@@ -454,7 +462,10 @@ def update_loan_v2(
             loan.installments_count = 1
             loan.frequency = None
         else:
-            if "installments_count" in data and data["installments_count"] is not None:
+            if (
+                "installments_count" in data
+                and data["installments_count"] is not None
+            ):
                 loan.installments_count = data["installments_count"]
             if "frequency" in data:
                 loan.frequency = data["frequency"] or "monthly"
@@ -747,7 +758,9 @@ def register_payment_v2(
         subject_type="payment",
         subject_id=str(payment.id),
         title="Pagamento informado",
-        description=f"Valor informado: R$ {payment.amount} ({payment.method}).",
+        description=(
+            f"Valor informado: R$ {payment.amount} ({payment.method})."
+        ),
         actor=account.name,
         event_type="info",
     )
@@ -756,7 +769,10 @@ def register_payment_v2(
             workspace_id=account.workspace_id,
             type="payment_reported",
             title="Pagamento aguardando confirmação",
-            description=f"{payment.code} no valor de R$ {payment.amount} foi informado.",
+            description=(
+                f"{payment.code} no valor de R$ {payment.amount} "
+                "foi informado."
+            ),
             target_path=f"/payments/{payment.id}/review",
             read=False,
         )

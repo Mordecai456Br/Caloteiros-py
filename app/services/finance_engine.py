@@ -112,7 +112,10 @@ def recalculate_loan(db: Session, loan: Loan) -> Decimal:
         )
     )
     confirmed_total = q2(
-        sum((Decimal(str(p.amount)) for p in confirmed_payments), Decimal("0.00"))
+        sum(
+            (Decimal(str(p.amount)) for p in confirmed_payments),
+            Decimal("0.00"),
+        )
     )
     loan.amount_received = confirmed_total
 
@@ -123,7 +126,11 @@ def recalculate_loan(db: Session, loan: Loan) -> Decimal:
     for idx, inst in enumerate(sorted_insts):
         is_last = idx == len(sorted_insts) - 1
         inst_amt = q2(Decimal(str(inst.amount)))
-        applied = remaining if is_last else min(inst_amt, max(Decimal("0.00"), remaining))
+        applied = (
+            remaining
+            if is_last
+            else min(inst_amt, max(Decimal("0.00"), remaining))
+        )
         inst.paid_amount = q2(max(Decimal("0.00"), applied))
         remaining = q2(max(Decimal("0.00"), remaining - inst.paid_amount))
 
@@ -137,7 +144,12 @@ def recalculate_loan(db: Session, loan: Loan) -> Decimal:
             inst.status = InstallmentStatus.OPEN
             inst.ui_status = "overdue" if inst.due_date < today else "pending"
 
-    outstanding = q2(max(Decimal("0.00"), Decimal(str(loan.total_to_receive)) - confirmed_total))
+    outstanding = q2(
+        max(
+            Decimal("0.00"),
+            Decimal(str(loan.total_to_receive)) - confirmed_total,
+        )
+    )
 
     if loan.ui_status not in ("awaiting_approval", "rejected", "cancelled"):
         has_overdue = any(i.ui_status == "overdue" for i in sorted_insts)

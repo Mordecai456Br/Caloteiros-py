@@ -198,7 +198,10 @@ def delete_entity(
         raise AppException(
             status_code=409,
             code="ENTITY_HAS_LOANS",
-            message="Não é possível excluir uma pessoa que possui empréstimos vinculados.",
+            message=(
+                "Não é possível excluir uma pessoa que possui empréstimos "
+                "vinculados."
+            ),
         )
 
     db.delete(entity)
@@ -372,7 +375,9 @@ def create_category(
     cat = Category(
         workspace_id=account.workspace_id,
         name=payload.name.strip(),
-        description=payload.description.strip() if payload.description else None,
+        description=(
+            payload.description.strip() if payload.description else None
+        ),
     )
     db.add(cat)
     db.commit()
@@ -463,7 +468,9 @@ def list_notifications(
     )
 
 
-@router.post("/notifications/{notification_id}/read", response_model=NotificationOut)
+@router.post(
+    "/notifications/{notification_id}/read", response_model=NotificationOut
+)
 def mark_notification_read(
     notification_id: uuid.UUID,
     account: AuthAccount = Depends(get_current_account),
@@ -526,7 +533,9 @@ def get_dashboard(
                 )
             )
         elif account.linked_entity_id:
-            loan_stmt = loan_stmt.where(Loan.entity_id == account.linked_entity_id)
+            loan_stmt = loan_stmt.where(
+                Loan.entity_id == account.linked_entity_id
+            )
         else:
             loan_stmt = loan_stmt.where(Loan.id.is_(None))
 
@@ -539,7 +548,11 @@ def get_dashboard(
         return max(Decimal("0.00"), tot - rec)
 
     outstanding_balance = sum(
-        (_outstanding(ln) for ln in loans if ln.ui_status in ("active", "overdue")),
+        (
+            _outstanding(ln)
+            for ln in loans
+            if ln.ui_status in ("active", "overdue")
+        ),
         Decimal("0.00"),
     )
     overdue_total = sum(
@@ -627,11 +640,18 @@ def global_search(
                 )
             )
         elif account.linked_entity_id:
-            loan_stmt = loan_stmt.where(Loan.entity_id == account.linked_entity_id)
+            loan_stmt = loan_stmt.where(
+                Loan.entity_id == account.linked_entity_id
+            )
         else:
             loan_stmt = loan_stmt.where(Loan.id.is_(None))
     loans = [
-        {"id": str(ln.id), "code": ln.code, "title": ln.title, "status": ln.ui_status}
+        {
+            "id": str(ln.id),
+            "code": ln.code,
+            "title": ln.title,
+            "status": ln.ui_status,
+        }
         for ln in db.scalars(loan_stmt.limit(10))
     ]
 
@@ -642,7 +662,9 @@ def global_search(
     )
     if account.role == "debtor":
         if account.linked_entity_id:
-            entity_stmt = entity_stmt.where(User.id == account.linked_entity_id)
+            entity_stmt = entity_stmt.where(
+                User.id == account.linked_entity_id
+            )
         else:
             entity_stmt = entity_stmt.where(User.id.is_(None))
     entities = [
@@ -683,7 +705,9 @@ def global_search(
                 )
             )
         elif account.linked_entity_id:
-            pay_stmt = pay_stmt.where(Loan.entity_id == account.linked_entity_id)
+            pay_stmt = pay_stmt.where(
+                Loan.entity_id == account.linked_entity_id
+            )
         else:
             pay_stmt = pay_stmt.where(Loan.id.is_(None))
     payments = [

@@ -6,10 +6,13 @@ import uuid
 
 from app.core.security import hash_password
 from app.models.auth import AuthAccount, Workspace
-from app.models.user import User
 
 
-def _seed_admin(db_session, email: str = "admin@howny.dev", password: str = "secret123"):
+def _seed_admin(
+    db_session,
+    email: str = "admin@howny.dev",
+    password: str = "secret123",
+):
     ws = Workspace(name="Workspace Principal")
     db_session.add(ws)
     db_session.flush()
@@ -30,7 +33,9 @@ def _seed_admin(db_session, email: str = "admin@howny.dev", password: str = "sec
 
 
 def _login(client, email: str, password: str):
-    res = client.post("/auth/login", json={"email": email, "password": password})
+    res = client.post(
+        "/auth/login", json={"email": email, "password": password}
+    )
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -175,7 +180,10 @@ def test_debtor_rbac_isolation(client, db_session):
     assert [ln["id"] for ln in loans] == [l1["id"]]
 
     # Cannot access l2 or create entities
-    assert client.get(f"/v2/loans/{l2['id']}", headers=debtor_h).status_code == 403
+    assert (
+        client.get(f"/v2/loans/{l2['id']}", headers=debtor_h).status_code
+        == 403
+    )
     assert (
         client.post(
             "/entities", headers=debtor_h, json={"name": "Invasor"}
@@ -186,12 +194,13 @@ def test_debtor_rbac_isolation(client, db_session):
 
 def test_entities_groups_categories_delete_rules(client, db_session):
     _seed_admin(db_session)
-    h = {
-        "Authorization": f"Bearer {_login(client, 'admin@howny.dev', 'secret123')['access_token']}"
-    }
+    token = _login(client, "admin@howny.dev", "secret123")["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
 
     grp = client.post(
-        "/groups", headers=h, json={"name": "Turma A", "description": "Grupo A"}
+        "/groups",
+        headers=h,
+        json={"name": "Turma A", "description": "Grupo A"},
     ).json()
     cat = client.post(
         "/categories", headers=h, json={"name": "Família"}
@@ -218,11 +227,15 @@ def test_entities_groups_categories_delete_rules(client, db_session):
     ).json()
 
     # Entity with loan cannot be deleted (409)
-    assert client.delete(f"/entities/{ent['id']}", headers=h).status_code == 409
+    assert (
+        client.delete(f"/entities/{ent['id']}", headers=h).status_code == 409
+    )
 
     # Deleting group & category unlinks them from loan
     assert client.delete(f"/groups/{grp['id']}", headers=h).status_code == 200
-    assert client.delete(f"/categories/{cat['id']}", headers=h).status_code == 200
+    assert (
+        client.delete(f"/categories/{cat['id']}", headers=h).status_code == 200
+    )
     updated_loan = client.get(f"/v2/loans/{loan['id']}", headers=h).json()
     assert updated_loan["group_id"] is None
     assert updated_loan["category_id"] is None
@@ -232,9 +245,8 @@ def test_loans_pricing_snapshots_payments_surplus_and_sharing(
     client, db_session
 ):
     _seed_admin(db_session)
-    h = {
-        "Authorization": f"Bearer {_login(client, 'admin@howny.dev', 'secret123')['access_token']}"
-    }
+    token = _login(client, "admin@howny.dev", "secret123")["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
 
     ent = client.post("/entities", headers=h, json={"name": "Maria"}).json()
     due = (date.today() + timedelta(days=30)).isoformat()
@@ -358,7 +370,9 @@ def test_loans_pricing_snapshots_payments_surplus_and_sharing(
     assert client.get(f"/public/share/{token}").status_code == 401
     # Wrong PIN
     assert (
-        client.post(f"/public/share/{token}/unlock", json={"pin": "0000"}).status_code
+        client.post(
+            f"/public/share/{token}/unlock", json={"pin": "0000"}
+        ).status_code
         == 401
     )
     # Unlock

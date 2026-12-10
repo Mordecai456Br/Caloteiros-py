@@ -43,7 +43,9 @@ class ShareLink(Base):
     pin_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     expires_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    access_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    access_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -95,7 +97,9 @@ class ActivityEvent(Base):
     subject_id: Mapped[str] = mapped_column(String, nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    actor: Mapped[str] = mapped_column(String, nullable=False, default="Administrador")
+    actor: Mapped[str] = mapped_column(
+        String, nullable=False, default="Administrador"
+    )
     type: Mapped[str] = mapped_column(String, nullable=False, default="info")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -120,7 +120,9 @@ class PaymentReviewRequest(BaseModel):
 
 
 class PaymentStatusChangeRequest(BaseModel):
-    status: Literal["pending_confirmation", "confirmed", "rejected", "reversed"]
+    status: Literal[
+        "pending_confirmation", "confirmed", "rejected", "reversed"
+    ]
     reason: str | None = None
 
 

@@ -6,7 +6,16 @@ import enum
 from typing import TYPE_CHECKING
 import uuid
 
-from sqlalchemy import Date, Enum as SqlEnum, ForeignKey, Integer, Numeric, String, Text, text
+from sqlalchemy import (
+    Date,
+    Enum as SqlEnum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 

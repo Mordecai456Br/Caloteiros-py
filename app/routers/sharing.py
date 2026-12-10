@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
-import json
 import secrets
 import uuid
 
@@ -37,7 +36,11 @@ from app.schemas.sharing import (
     ShareUnlockResponse,
     ShareVisibilitySchema,
 )
-from app.services.finance_engine import q2, rebuild_installments, record_activity
+from app.services.finance_engine import (
+    q2,
+    rebuild_installments,
+    record_activity,
+)
 
 router = APIRouter(tags=["sharing"])
 
@@ -277,14 +280,18 @@ def delete_share_link(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/public/share/{token}/unlock", response_model=ShareUnlockResponse)
+@router.post(
+    "/public/share/{token}/unlock", response_model=ShareUnlockResponse
+)
 def unlock_share_link(
     token: str,
     payload: ShareUnlockRequest,
     db: Session = Depends(get_db),
 ):
     link, _, _ = _resolve_share_link(db, token)
-    if link.pin_hash and not verify_password(payload.pin.strip(), link.pin_hash):
+    if link.pin_hash and not verify_password(
+        payload.pin.strip(), link.pin_hash
+    ):
         raise AppException(
             status_code=401,
             code="INVALID_PIN",
@@ -445,14 +452,20 @@ def submit_public_payment(
             workspace_id=link.workspace_id,
             type="payment_reported",
             title="Pagamento informado via portal",
-            description=f"{payment.code} (R$ {payment.amount}) aguarda confirmação.",
+            description=(
+                f"{payment.code} (R$ {payment.amount}) aguarda confirmação."
+            ),
             target_path=f"/payments/{payment.id}/review",
             read=False,
         )
     )
     db.commit()
     db.refresh(payment)
-    return {"id": str(payment.id), "code": payment.code, "status": payment.status}
+    return {
+        "id": str(payment.id),
+        "code": payment.code,
+        "status": payment.status,
+    }
 
 
 @router.post(
@@ -485,14 +498,18 @@ def submit_public_loan_request(
         group_id = ref.group_id if ref else None
     elif link.target_type == "group":
         group_id = target_uuid
-        member = db.scalar(select(User).where(User.group_id == group_id).limit(1))
+        member = db.scalar(
+            select(User).where(User.group_id == group_id).limit(1)
+        )
         entity_id = member.id if member else None
 
     if not entity_id:
         raise AppException(
             status_code=400,
             code="ENTITY_NOT_RESOLVED",
-            message="Não foi possível identificar a pessoa para a solicitação.",
+            message=(
+                "Não foi possível identificar a pessoa para a solicitação."
+            ),
         )
 
     code = f"EMP-{secrets.randbelow(9000) + 1000}"

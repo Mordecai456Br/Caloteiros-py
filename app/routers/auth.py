@@ -81,7 +81,9 @@ def _issue_session(db: Session, account: AuthAccount) -> AuthResponse:
     refresh_row = RefreshToken(
         account_id=account.id,
         token_hash=hash_token(raw_refresh),
-        expires_at=_utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        expires_at=_utcnow() + timedelta(
+            days=settings.REFRESH_TOKEN_EXPIRE_DAYS
+        ),
     )
     db.add(refresh_row)
     db.commit()
@@ -100,7 +102,9 @@ def _issue_session(db: Session, account: AuthAccount) -> AuthResponse:
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     normalized_email = payload.email.strip().lower()
     existing_account = db.scalar(
-        select(AuthAccount).where(func.lower(AuthAccount.email) == normalized_email)
+        select(AuthAccount).where(
+            func.lower(AuthAccount.email) == normalized_email
+        )
     )
     if existing_account:
         raise AppException(
@@ -151,7 +155,9 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     normalized_email = payload.email.strip().lower()
     account = db.scalar(
-        select(AuthAccount).where(func.lower(AuthAccount.email) == normalized_email)
+        select(AuthAccount).where(
+            func.lower(AuthAccount.email) == normalized_email
+        )
     )
     if account and verify_password(payload.password, account.password_hash):
         if account.status != "active":
@@ -172,7 +178,10 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             raise AppException(
                 status_code=403,
                 code="ACCOUNT_PENDING",
-                message="Sua conta ainda está pendente de aprovação por um administrador.",
+                message=(
+                    "Sua conta ainda está pendente de aprovação por um "
+                    "administrador."
+                ),
             )
         if req.status == "rejected":
             raise AppException(
