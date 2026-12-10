@@ -26,8 +26,15 @@ class PaymentUpdate(BaseModel):
     sender_pix_key: str | None = None
 
 
-class PaymentResponse(PaymentBase):
+class PaymentResponse(BaseModel):
     id: uuid.UUID
+    installment_id: int | None = None
+    loan_id: uuid.UUID | None = None
+    amount: Decimal
+    received_at: date | None = None
+    receipt_key: str | None = None
+    description: str | None = None
+    sender_pix_key: str
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

@@ -1,4 +1,6 @@
 from urllib.parse import quote_plus
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,11 +16,33 @@ class Settings(BaseSettings):
     DB_PASSWORD: str = "postgres"
     DATABASE_URL: str | None = None
 
+    JWT_SECRET: str
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    SHARE_TOKEN_EXPIRE_MINUTES: int = 120
+
+    SUPABASE_URL: str = "http://127.0.0.1:54321"
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_STORAGE_BUCKET: str = "receipts"
+
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+    ]
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("JWT_SECRET")
+    @classmethod
+    def _validate_jwt_secret(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("JWT_SECRET must be set and non-empty")
+        return value
 
     @property
     def sqlalchemy_database_uri(self) -> str:
