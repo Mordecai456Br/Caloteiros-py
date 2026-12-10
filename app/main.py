@@ -106,13 +106,6 @@ def _bootstrap_global_admin() -> None:
                 logger.info("Admin global verificado e ativo: %s", email)
             return
 
-        existing_global = db.scalar(
-            select(AuthAccount.id)
-            .where(AuthAccount.is_global_admin.is_(True))
-            .limit(1)
-        )
-        if existing_global is not None:
-            return
         name = settings.BOOTSTRAP_ADMIN_NAME.strip() or "Administrador"
         ws = Workspace(name=f"Espaço de {name}")
         db.add(ws)

@@ -181,6 +181,7 @@ deploy:
           sleep 2
         done &&
         echo '=== API startup logs ===' &&
+        echo \"BOOTSTRAP_ADMIN_EMAIL_SET=\$([ -n '${BOOTSTRAP_ADMIN_EMAIL}' ] && echo yes || echo no)\" &&
         docker compose logs --tail=25 api
       "
   environment:
