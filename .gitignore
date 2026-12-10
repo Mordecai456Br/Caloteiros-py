@@ -18,6 +18,7 @@ supabase/.branches/
 
 # Pacotes e artefatos de build/testes
 dist/
+frontend_dist/
 build/
 *.egg-info/
 report.xml

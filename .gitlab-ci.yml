@@ -40,6 +40,26 @@ build:
       - dist/
     expire_in: 1 week
 
+frontend-build:
+  stage: build
+  image: node:22-alpine
+  cache: []
+  before_script:
+    - apk add --no-cache git
+  script:
+    - rm -rf frontend_dist .frontend-repo
+    - git clone --depth 1 --branch "${FRONTEND_REPO_BRANCH:-main}" "${FRONTEND_REPO_URL:-https://github.com/Mordecai456Br/Calotiei-Frontend.git}" .frontend-repo
+    - cd .frontend-repo
+    - npm ci
+    - VITE_API_URL="/api" VITE_API_CLIENT_KEY="${API_CLIENT_KEY:-}" npm run build
+    - cd ..
+    - mv .frontend-repo/dist frontend_dist
+    - rm -rf .frontend-repo
+  artifacts:
+    paths:
+      - frontend_dist/
+    expire_in: 1 hour
+
 lint:
   stage: lint
   before_script:
