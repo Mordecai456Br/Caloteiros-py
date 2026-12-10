@@ -179,7 +179,9 @@ deploy:
             exit 1
           fi
           sleep 2
-        done
+        done &&
+        echo '=== API startup logs ===' &&
+        docker compose logs --tail=25 api
       "
   environment:
     name: production
