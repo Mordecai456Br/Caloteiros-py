@@ -59,6 +59,7 @@ def setup_test_database(
     )
     monkeypatch.setattr("app.main.check_database_connection", lambda: True)
     monkeypatch.setattr("app.main.init_db", lambda: None)
+    monkeypatch.setattr("app.main._bootstrap_global_admin", lambda: None)
 
     yield
 
