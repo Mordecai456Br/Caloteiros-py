@@ -407,3 +407,19 @@ def test_loans_pricing_snapshots_payments_surplus_and_sharing(
     notifs = client.get("/notifications", headers=h).json()
     assert len(notifs) >= 1
     assert client.post("/notifications/read-all", headers=h).status_code == 200
+
+
+def test_spa_serving_and_client_key_enforcement(client):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    # Without X-Client-Key, /api/* (except /api/health) returns 403
+    raw_client = TestClient(app, base_url="http://testserver")
+    blocked = raw_client.get("/api/v2/loans")
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "INVALID_CLIENT_KEY"
+
+    # Frontend SPA route returns index.html
+    spa_res = raw_client.get("/loans")
+    assert spa_res.status_code == 200
+    assert "text/html" in spa_res.headers["content-type"]

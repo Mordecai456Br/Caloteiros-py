@@ -1,19 +1,29 @@
 from contextlib import asynccontextmanager
+import hmac
 import logging
+from pathlib import Path
 import time
 import uuid
 
-from fastapi import FastAPI, Request, status
+from fastapi import APIRouter, FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 import uvicorn
 
 from app.core.config import settings
-from app.core.database import check_database_connection, init_db
+from app.core.database import (
+    SessionLocal,
+    check_database_connection,
+    init_db,
+)
 from app.core.exceptions import AppException, DatabaseConnectionError
+from app.core.security import hash_password
+from app.models.auth import AuthAccount, Workspace, WorkspaceMember
 from app.routers import (
     auth,
     finance_v2,
@@ -59,11 +69,58 @@ def _error_response(
     )
 
 
+def _bootstrap_global_admin() -> None:
+    email = settings.BOOTSTRAP_ADMIN_EMAIL.strip().lower()
+    password = settings.BOOTSTRAP_ADMIN_PASSWORD
+    if not email or not password:
+        return
+    db = SessionLocal()
+    try:
+        existing_global = db.scalar(
+            select(AuthAccount.id)
+            .where(AuthAccount.is_global_admin.is_(True))
+            .limit(1)
+        )
+        if existing_global is not None:
+            return
+        name = settings.BOOTSTRAP_ADMIN_NAME.strip() or "Administrador"
+        ws = Workspace(name=f"Espaço de {name}")
+        db.add(ws)
+        db.flush()
+        acc = AuthAccount(
+            name=name,
+            email=email,
+            phone="",
+            password_hash=hash_password(password),
+            role="admin",
+            is_global_admin=True,
+            workspace_id=ws.id,
+            status="active",
+        )
+        db.add(acc)
+        db.flush()
+        ws.owner_account_id = acc.id
+        db.add(
+            WorkspaceMember(
+                workspace_id=ws.id,
+                name=name,
+                email=email,
+                role="admin",
+                status="active",
+            )
+        )
+        db.commit()
+        logger.info("Admin global inicial criado: %s", email)
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
         check_database_connection()
         init_db()
+        _bootstrap_global_admin()
         logger.info("Conexão com o banco de dados estabelecida com sucesso!")
     except DatabaseConnectionError as exc:
         logger.error(
@@ -84,6 +141,23 @@ app = FastAPI(
 async def request_context_middleware(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
     start_time = time.perf_counter()
+
+    if (
+        settings.API_CLIENT_KEY
+        and request.method != "OPTIONS"
+        and request.url.path.startswith("/api")
+        and request.url.path != "/api/health"
+    ):
+        provided = request.headers.get("X-Client-Key", "")
+        if not hmac.compare_digest(provided, settings.API_CLIENT_KEY):
+            response = _error_response(
+                status_code=403,
+                code="INVALID_CLIENT_KEY",
+                message="Acesso permitido apenas via frontend ou Postman.",
+            )
+            response.headers["X-Request-ID"] = request_id
+            return response
+
     response = await call_next(request)
     duration_ms = (time.perf_counter() - start_time) * 1000
     response.headers["X-Request-ID"] = request_id
@@ -203,21 +277,52 @@ async def unhandled_exception_handler(
     )
 
 
+api_router = APIRouter(prefix="/api")
+api_router.include_router(health.router)
+api_router.include_router(users.router)
+api_router.include_router(loan_requests.router)
+api_router.include_router(loans.router)
+api_router.include_router(installments.router)
+api_router.include_router(payments.router)
+api_router.include_router(auth.router)
+api_router.include_router(workspace_entities.router)
+api_router.include_router(finance_v2.router)
+api_router.include_router(sharing.router)
+
 app.include_router(health.router)
-app.include_router(users.router)
-app.include_router(loan_requests.router)
-app.include_router(loans.router)
-app.include_router(installments.router)
-app.include_router(payments.router)
-app.include_router(auth.router)
-app.include_router(workspace_entities.router)
-app.include_router(finance_v2.router)
-app.include_router(sharing.router)
+app.include_router(api_router)
 
+frontend_dir = Path(settings.FRONTEND_DIST_DIR)
+if not frontend_dir.is_absolute():
+    frontend_dir = (Path(__file__).resolve().parent.parent / frontend_dir)
+frontend_index = frontend_dir / "index.html"
 
-@app.get("/", tags=["Root"])
-def root():
-    return {"message": f"{settings.APP_NAME} está rodando!"}
+if frontend_index.is_file():
+    assets_dir = frontend_dir / "assets"
+    if assets_dir.is_dir():
+        app.mount(
+            "/assets",
+            StaticFiles(directory=str(assets_dir)),
+            name="frontend-assets",
+        )
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        if full_path:
+            candidate = (frontend_dir / full_path).resolve()
+            if (
+                candidate.is_file()
+                and frontend_dir.resolve() in candidate.parents
+            ):
+                return FileResponse(str(candidate))
+        return FileResponse(str(frontend_index))
+else:
+
+    @app.get("/", tags=["Root"])
+    def root():
+        return {"message": f"{settings.APP_NAME} está rodando!"}
 
 
 fastapi_app = app

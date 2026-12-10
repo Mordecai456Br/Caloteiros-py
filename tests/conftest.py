@@ -6,6 +6,7 @@ import uuid
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("JWT_SECRET", "test-jwt-secret-for-pytest-only")
+os.environ.setdefault("API_CLIENT_KEY", "test-client-key-for-pytest-only")
 
 from fastapi.testclient import TestClient  # noqa: E402
 import pytest  # noqa: E402
@@ -82,7 +83,11 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
             pass
 
     fastapi_app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
+    with TestClient(
+        app,
+        base_url="http://testserver/api",
+        headers={"X-Client-Key": os.environ["API_CLIENT_KEY"]},
+    ) as test_client:
         yield test_client
     fastapi_app.dependency_overrides.clear()
 

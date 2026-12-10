@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     DATABASE_URL: str | None = None
 
     JWT_SECRET: str
+    API_CLIENT_KEY: str = ""
+    BOOTSTRAP_ADMIN_EMAIL: str = ""
+    BOOTSTRAP_ADMIN_PASSWORD: str = ""
+    BOOTSTRAP_ADMIN_NAME: str = "Administrador"
+    FRONTEND_DIST_DIR: str = "frontend_dist"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     SHARE_TOKEN_EXPIRE_MINUTES: int = 120
@@ -26,6 +31,7 @@ class Settings(BaseSettings):
     SUPABASE_STORAGE_BUCKET: str = "receipts"
 
     CORS_ORIGINS: list[str] = [
+        "https://calotiei.begodex.com",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:4173",
