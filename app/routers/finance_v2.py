@@ -19,6 +19,7 @@ from app.models.auth import AuthAccount
 from app.models.loan import Loan, LoanStatus
 from app.models.payment import Payment
 from app.models.sharing import ActivityEvent, LoanSnapshot, Notification
+from app.models.taxonomy import Category, Group
 from app.models.user import User
 from app.schemas.finance import (
     ActivityEventOut,
@@ -36,6 +37,8 @@ from app.schemas.finance import (
 )
 from app.services.finance_engine import (
     compute_pricing,
+    effective_installment_status,
+    effective_loan_status,
     q2,
     rebuild_installments,
     recalculate_loan,
@@ -81,6 +84,55 @@ def _ensure_loan_access(
                 message="Sem permissão para acessar este empréstimo.",
             )
     return loan
+
+
+def _validate_loan_refs(
+    db: Session,
+    workspace_id: uuid.UUID,
+    *,
+    entity_id: uuid.UUID | None = None,
+    group_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+) -> None:
+    if entity_id is not None:
+        ent = db.scalar(
+            select(User.id).where(
+                User.id == entity_id,
+                User.workspace_id == workspace_id,
+            )
+        )
+        if not ent:
+            raise AppException(
+                status_code=404,
+                code="ENTITY_NOT_FOUND",
+                message="Pessoa não encontrada no workspace.",
+            )
+    if group_id is not None:
+        grp = db.scalar(
+            select(Group.id).where(
+                Group.id == group_id,
+                Group.workspace_id == workspace_id,
+            )
+        )
+        if not grp:
+            raise AppException(
+                status_code=404,
+                code="GROUP_NOT_FOUND",
+                message="Grupo não encontrado no workspace.",
+            )
+    if category_id is not None:
+        cat = db.scalar(
+            select(Category.id).where(
+                Category.id == category_id,
+                Category.workspace_id == workspace_id,
+            )
+        )
+        if not cat:
+            raise AppException(
+                status_code=404,
+                code="CATEGORY_NOT_FOUND",
+                message="Categoria não encontrada no workspace.",
+            )
 
 
 def _loan_to_out(db: Session, loan: Loan) -> LoanUiOut:
@@ -147,7 +199,7 @@ def _loan_to_out(db: Session, loan: Loan) -> LoanUiOut:
         installments_count=loan.installments_count,
         start_date=loan.load_date,
         next_due_date=next_due,
-        status=loan.ui_status,
+        status=effective_loan_status(loan),
         notes=loan.notes,
         archived_at=loan.archived_at,
         purge_at=loan.purge_at,
@@ -160,7 +212,7 @@ def _loan_to_out(db: Session, loan: Loan) -> LoanUiOut:
                 due_date=i.due_date,
                 amount=q2(Decimal(str(i.amount))),
                 paid_amount=q2(Decimal(str(i.paid_amount))),
-                status=i.ui_status,
+                status=effective_installment_status(i),
             )
             for i in sorted_insts
         ],
@@ -297,8 +349,6 @@ def list_loans_v2(
         else:
             return []
 
-    if status_filter:
-        stmt = stmt.where(Loan.ui_status == status_filter)
     if entity_id:
         stmt = stmt.where(Loan.entity_id == entity_id)
     if group_id:
@@ -310,6 +360,10 @@ def list_loans_v2(
         stmt = stmt.where(or_(Loan.title.ilike(like), Loan.code.ilike(like)))
 
     loans = list(db.scalars(stmt.order_by(Loan.load_date.desc())))
+    if status_filter:
+        loans = [
+            ln for ln in loans if effective_loan_status(ln) == status_filter
+        ]
     return [_loan_to_out(db, ln) for ln in loans]
 
 
@@ -323,18 +377,13 @@ def create_loan_v2(
     account: AuthAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    entity = db.scalar(
-        select(User).where(
-            User.id == payload.entity_id,
-            User.workspace_id == account.workspace_id,
-        )
+    _validate_loan_refs(
+        db,
+        account.workspace_id,
+        entity_id=payload.entity_id,
+        group_id=payload.group_id,
+        category_id=payload.category_id,
     )
-    if not entity:
-        raise AppException(
-            status_code=404,
-            code="ENTITY_NOT_FOUND",
-            message="Pessoa não encontrada no workspace.",
-        )
 
     rate, total = compute_pricing(
         payload.principal_amount, payload.interest_rate, payload.agreed_total
@@ -353,7 +402,7 @@ def create_loan_v2(
         workspace_id=account.workspace_id,
         code=code,
         title=payload.title.strip(),
-        entity_id=entity.id,
+        entity_id=payload.entity_id,
         group_id=payload.group_id,
         category_id=payload.category_id,
         principal_amount=q2(payload.principal_amount),
@@ -413,6 +462,19 @@ def update_loan_v2(
     _save_loan_snapshot(db, loan)
 
     data = payload.model_dump(exclude_unset=True)
+    if "principal_amount" in data and data["principal_amount"] is None:
+        raise AppException(
+            status_code=422,
+            code="INVALID_PRINCIPAL",
+            message="Valor principal não pode ser nulo.",
+        )
+    _validate_loan_refs(
+        db,
+        account.workspace_id,
+        entity_id=data.get("entity_id"),
+        group_id=data.get("group_id"),
+        category_id=data.get("category_id"),
+    )
     if "title" in data and data["title"] is not None:
         loan.title = data["title"].strip()
     if "entity_id" in data and data["entity_id"] is not None:
@@ -426,10 +488,11 @@ def update_loan_v2(
 
     pricing_changed = any(
         k in data
+        for k in ("principal_amount", "interest_rate", "agreed_total")
+    )
+    schedule_changed = any(
+        k in data
         for k in (
-            "principal_amount",
-            "interest_rate",
-            "agreed_total",
             "modality",
             "frequency",
             "installments_count",
@@ -452,10 +515,13 @@ def update_loan_v2(
         )
         agreed_arg = data.get("agreed_total")
         rate, total = compute_pricing(new_principal, rate_arg, agreed_arg)
-
         loan.principal_amount = new_principal
         loan.interest_rate = rate
         loan.total_to_receive = total
+    else:
+        total = q2(Decimal(str(loan.total_to_receive)))
+
+    if pricing_changed or schedule_changed:
         if "modality" in data and data["modality"] is not None:
             loan.modality = data["modality"]
         if loan.modality == "single":

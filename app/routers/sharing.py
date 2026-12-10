@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import secrets
 import uuid
@@ -23,6 +23,7 @@ from app.models.auth import AuthAccount
 from app.models.loan import Loan, LoanStatus
 from app.models.payment import Payment
 from app.models.sharing import ActivityEvent, Notification, ShareLink
+from app.models.taxonomy import Group
 from app.models.user import User
 from app.schemas.sharing import (
     PublicLoanRequestCreate,
@@ -106,12 +107,59 @@ def _verify_share_unlock(link: ShareLink, x_share_token: str | None) -> None:
     if (
         payload.get("type") != "share_unlock"
         or payload.get("share_token") != link.token
+        or payload.get("pin_version") != link.pin_version
     ):
         raise AppException(
             status_code=401,
             code="INVALID_SHARE_TOKEN",
             message="Token de desbloqueio inválido para este link.",
         )
+
+
+def _validate_share_target(
+    db: Session, workspace_id: uuid.UUID, target_type: str, target_id: str
+) -> uuid.UUID:
+    try:
+        target_uuid = uuid.UUID(target_id)
+    except ValueError as exc:
+        raise AppException(
+            status_code=422,
+            code="INVALID_TARGET_ID",
+            message="Identificador de destino inválido.",
+        ) from exc
+
+    if target_type == "loan":
+        found = db.scalar(
+            select(Loan.id).where(
+                Loan.id == target_uuid,
+                Loan.workspace_id == workspace_id,
+                Loan.archived_at.is_(None),
+            )
+        )
+    elif target_type == "entity":
+        found = db.scalar(
+            select(User.id).where(
+                User.id == target_uuid,
+                User.workspace_id == workspace_id,
+            )
+        )
+    elif target_type == "group":
+        found = db.scalar(
+            select(Group.id).where(
+                Group.id == target_uuid,
+                Group.workspace_id == workspace_id,
+            )
+        )
+    else:
+        found = None
+
+    if not found:
+        raise AppException(
+            status_code=404,
+            code="SHARE_TARGET_NOT_FOUND",
+            message="Recurso alvo não encontrado neste workspace.",
+        )
+    return target_uuid
 
 
 def _target_loans(db: Session, link: ShareLink) -> list[Loan]:
@@ -166,6 +214,9 @@ def create_share_link(
     account: AuthAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    _validate_share_target(
+        db, account.workspace_id, payload.target_type, payload.target_id
+    )
     token = secrets.token_urlsafe(12)
     pin_hash = (
         hash_password(payload.pin.strip())
@@ -222,6 +273,9 @@ def update_share_link(
     if "pin" in data:
         raw_pin = (data["pin"] or "").strip()
         link.pin_hash = hash_password(raw_pin) if raw_pin else None
+        link.pin_version += 1
+        link.failed_pin_attempts = 0
+        link.locked_until = None
 
     db.commit()
     db.refresh(link)
@@ -289,16 +343,44 @@ def unlock_share_link(
     db: Session = Depends(get_db),
 ):
     link, _, _ = _resolve_share_link(db, token)
+    now = datetime.now(timezone.utc)
+    if link.locked_until is not None:
+        locked_until = (
+            link.locked_until.replace(tzinfo=timezone.utc)
+            if link.locked_until.tzinfo is None
+            else link.locked_until
+        )
+        if locked_until > now:
+            raise AppException(
+                status_code=401,
+                code="INVALID_PIN",
+                message="PIN incorreto ou bloqueado temporariamente.",
+            )
+
     if link.pin_hash and not verify_password(
         payload.pin.strip(), link.pin_hash
     ):
+        link.failed_pin_attempts += 1
+        if link.failed_pin_attempts >= 5:
+            link.locked_until = now + timedelta(minutes=15)
+        db.commit()
         raise AppException(
             status_code=401,
             code="INVALID_PIN",
-            message="PIN incorreto.",
+            message="PIN incorreto ou bloqueado temporariamente.",
         )
+
+    if link.failed_pin_attempts or link.locked_until is not None:
+        link.failed_pin_attempts = 0
+        link.locked_until = None
+        db.commit()
+
     share_token = create_jwt(
-        {"type": "share_unlock", "share_token": link.token},
+        {
+            "type": "share_unlock",
+            "share_token": link.token,
+            "pin_version": link.pin_version,
+        },
         timedelta(minutes=settings.SHARE_TOKEN_EXPIRE_MINUTES),
     )
     return ShareUnlockResponse(share_token=share_token)
@@ -487,9 +569,11 @@ def submit_public_loan_request(
             message="Este link não permite solicitar empréstimos.",
         )
 
+    target_uuid = _validate_share_target(
+        db, link.workspace_id, link.target_type, link.target_id
+    )
     entity_id: uuid.UUID | None = None
     group_id: uuid.UUID | None = None
-    target_uuid = uuid.UUID(link.target_id)
     if link.target_type == "entity":
         entity_id = target_uuid
     elif link.target_type == "loan":
@@ -498,10 +582,26 @@ def submit_public_loan_request(
         group_id = ref.group_id if ref else None
     elif link.target_type == "group":
         group_id = target_uuid
+        if payload.requester_entity_id is None:
+            raise AppException(
+                status_code=422,
+                code="REQUESTER_ENTITY_REQUIRED",
+                message="Informe qual pessoa do grupo está solicitando.",
+            )
         member = db.scalar(
-            select(User).where(User.group_id == group_id).limit(1)
+            select(User).where(
+                User.id == payload.requester_entity_id,
+                User.workspace_id == link.workspace_id,
+                User.group_id == group_id,
+            )
         )
-        entity_id = member.id if member else None
+        if not member:
+            raise AppException(
+                status_code=403,
+                code="ENTITY_NOT_IN_GROUP",
+                message="Pessoa informada não pertence a este grupo.",
+            )
+        entity_id = member.id
 
     if not entity_id:
         raise AppException(

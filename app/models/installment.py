@@ -63,7 +63,7 @@ class Installment(Base):
         nullable=False,
     )
     paid_amount: Mapped[Decimal] = mapped_column(
-        "paidAmount",
+        "paid_amount",
         Numeric,
         nullable=False,
         default=Decimal("0.00"),

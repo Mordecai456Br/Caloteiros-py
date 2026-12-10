@@ -122,8 +122,9 @@ deploy:
     - chmod 600 ~/.ssh/id_deploy
     - ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
   script:
-    - ssh -i ~/.ssh/id_deploy "$VM_USER@$VM_HOST" "mkdir -p ~/app"
+    - ssh -i ~/.ssh/id_deploy "$VM_USER@$VM_HOST" "mkdir -p ~/app/migrations"
     - scp -i ~/.ssh/id_deploy docker-compose.prod.yml "$VM_USER@$VM_HOST:~/app/docker-compose.yml"
+    - scp -i ~/.ssh/id_deploy supabase/migrations/20261210000000_frontend_full_support.sql "$VM_USER@$VM_HOST:~/app/migrations/"
     - |
       ssh -i ~/.ssh/id_deploy "$VM_USER@$VM_HOST" "
         mkdir -p ~/app &&
@@ -132,6 +133,9 @@ deploy:
           '$IMAGE_TAG' '$POSTGRES_USER' '$POSTGRES_PASSWORD' '$POSTGRES_DB' > .env &&
         echo '$REGISTRY_DEPLOY_TOKEN' | docker login -u '$REGISTRY_DEPLOY_USER' --password-stdin $CI_REGISTRY &&
         docker compose pull &&
+        docker compose up -d db &&
+        until docker compose exec -T db pg_isready -U '$POSTGRES_USER' -d '$POSTGRES_DB'; do sleep 2; done &&
+        docker compose exec -T db psql -U '$POSTGRES_USER' -d '$POSTGRES_DB' -v ON_ERROR_STOP=1 < ~/app/migrations/20261210000000_frontend_full_support.sql &&
         docker compose up -d &&
         docker image prune -f &&
         i=0 &&

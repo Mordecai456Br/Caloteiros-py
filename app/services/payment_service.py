@@ -62,11 +62,13 @@ class PaymentService:
 
         payment = Payment(
             installment_id=payload.installment_id,
+            loan_id=installment.loan_id,
             amount=payload.amount,
             received_at=payload.received_at or date.today(),
             receipt_key=payload.receipt_key,
             description=payload.description,
             sender_pix_key=payload.sender_pix_key,
+            status="confirmed",
         )
         payment = self.payment_repo.create(payment)
 
@@ -115,11 +117,18 @@ class PaymentService:
 
     def delete_payment(self, payment_id: uuid.UUID) -> None:
         payment = self.get_payment(payment_id)
-        installment = self.installment_repo.get_by_id(payment.installment_id)
+        loan_id = payment.loan_id
+        installment = (
+            self.installment_repo.get_by_id(payment.installment_id)
+            if payment.installment_id is not None
+            else None
+        )
         self.payment_repo.delete(payment)
 
         if installment:
             self._sync_installment_and_loan(installment)
+        elif loan_id:
+            self.loan_service.recalculate_loan_state(loan_id)
 
     def _sync_installment_and_loan(self, installment: Installment) -> None:
         total_paid = self.payment_repo.get_total_paid_for_installment(

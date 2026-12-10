@@ -78,21 +78,6 @@ app = FastAPI(
     debug=settings.DEBUG,
     lifespan=lifespan,
 )
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=(
-        [
-            origin.strip()
-            for origin in settings.CORS_ORIGINS.split(",")
-            if origin.strip()
-        ]
-        if isinstance(settings.CORS_ORIGINS, str)
-        else list(settings.CORS_ORIGINS)
-    ),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 @app.middleware("http")
@@ -233,6 +218,25 @@ app.include_router(sharing.router)
 @app.get("/", tags=["Root"])
 def root():
     return {"message": f"{settings.APP_NAME} está rodando!"}
+
+
+fastapi_app = app
+cors_origins = (
+    [
+        origin.strip()
+        for origin in settings.CORS_ORIGINS.split(",")
+        if origin.strip()
+    ]
+    if isinstance(settings.CORS_ORIGINS, str)
+    else list(settings.CORS_ORIGINS)
+)
+app = CORSMiddleware(
+    fastapi_app,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 if __name__ == "__main__":

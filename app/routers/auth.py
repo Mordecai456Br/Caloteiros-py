@@ -17,6 +17,7 @@ from app.core.security import (
     hash_password,
     hash_token,
     require_admin,
+    require_global_admin,
     verify_password,
 )
 from app.models.auth import (
@@ -201,10 +202,12 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
     token_hash = hash_token(payload.refresh_token)
     token_row = db.scalar(
-        select(RefreshToken).where(
+        select(RefreshToken)
+        .where(
             RefreshToken.token_hash == token_hash,
             RefreshToken.revoked_at.is_(None),
         )
+        .with_for_update()
     )
     if not token_row or _as_utc(token_row.expires_at) <= _utcnow():
         raise AppException(
@@ -229,10 +232,12 @@ def refresh_session(payload: RefreshRequest, db: Session = Depends(get_db)):
 def logout(payload: LogoutRequest, db: Session = Depends(get_db)):
     token_hash = hash_token(payload.refresh_token)
     token_row = db.scalar(
-        select(RefreshToken).where(
+        select(RefreshToken)
+        .where(
             RefreshToken.token_hash == token_hash,
             RefreshToken.revoked_at.is_(None),
         )
+        .with_for_update()
     )
     if token_row:
         token_row.revoked_at = _utcnow()
@@ -280,7 +285,7 @@ def update_me(
 
 @router.get("/account-requests", response_model=list[AccountRequestOut])
 def list_account_requests(
-    _: AuthAccount = Depends(require_admin),
+    _: AuthAccount = Depends(require_global_admin),
     db: Session = Depends(get_db),
 ):
     return list(
@@ -296,7 +301,7 @@ def list_account_requests(
 )
 def approve_account_request(
     request_id: uuid.UUID,
-    _: AuthAccount = Depends(require_admin),
+    _: AuthAccount = Depends(require_global_admin),
     db: Session = Depends(get_db),
 ):
     req = db.get(AccountRequest, request_id)
@@ -307,15 +312,29 @@ def approve_account_request(
             message="Solicitação de conta não encontrada.",
         )
 
-    existing_account = db.scalar(
-        select(AuthAccount).where(
-            func.lower(AuthAccount.email) == req.email.lower()
-        )
-    )
-    if existing_account:
-        existing_account.status = "active"
-        existing_account.password_hash = req.password_hash
+    if req.approved_account_id is not None:
+        linked_account = db.get(AuthAccount, req.approved_account_id)
+        if not linked_account:
+            raise AppException(
+                status_code=409,
+                code="ACCOUNT_LINK_BROKEN",
+                message="A conta vinculada à solicitação não existe mais.",
+            )
+        linked_account.status = "active"
+        linked_account.password_hash = req.password_hash
     else:
+        collision = db.scalar(
+            select(AuthAccount).where(
+                func.lower(AuthAccount.email) == req.email.lower()
+            )
+        )
+        if collision:
+            raise AppException(
+                status_code=409,
+                code="EMAIL_ALREADY_REGISTERED",
+                message="Já existe uma conta cadastrada com este e-mail.",
+            )
+
         workspace = Workspace(name=f"Espaço de {req.name}")
         db.add(workspace)
         db.flush()
@@ -326,12 +345,14 @@ def approve_account_request(
             phone=req.phone,
             password_hash=req.password_hash,
             role="admin",
+            is_global_admin=False,
             workspace_id=workspace.id,
             status="active",
         )
         db.add(new_account)
         db.flush()
         workspace.owner_account_id = new_account.id
+        req.approved_account_id = new_account.id
 
         db.add(
             WorkspaceMember(
@@ -356,7 +377,7 @@ def approve_account_request(
 )
 def reject_account_request(
     request_id: uuid.UUID,
-    _: AuthAccount = Depends(require_admin),
+    _: AuthAccount = Depends(require_global_admin),
     db: Session = Depends(get_db),
 ):
     req = db.get(AccountRequest, request_id)
@@ -379,7 +400,7 @@ def reject_account_request(
 )
 def reopen_account_request(
     request_id: uuid.UUID,
-    _: AuthAccount = Depends(require_admin),
+    _: AuthAccount = Depends(require_global_admin),
     db: Session = Depends(get_db),
 ):
     req = db.get(AccountRequest, request_id)
@@ -393,10 +414,10 @@ def reopen_account_request(
     req.status = "pending"
     req.reviewed_at = None
 
-    account = db.scalar(
-        select(AuthAccount).where(
-            func.lower(AuthAccount.email) == req.email.lower()
-        )
+    account = (
+        db.get(AuthAccount, req.approved_account_id)
+        if req.approved_account_id is not None
+        else None
     )
     if account:
         account.status = "suspended"
@@ -472,6 +493,7 @@ def update_member_role(
     account: AuthAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    """Atualiza o papel do membro e sincroniza AuthAccount vinculada."""
     member = db.scalar(
         select(WorkspaceMember).where(
             WorkspaceMember.id == member_id,
@@ -484,6 +506,25 @@ def update_member_role(
             code="MEMBER_NOT_FOUND",
             message="Membro não encontrado.",
         )
+    linked_account = db.scalar(
+        select(AuthAccount).where(
+            AuthAccount.workspace_id == account.workspace_id,
+            func.lower(AuthAccount.email) == member.email.lower(),
+        )
+    )
+    if linked_account:
+        ws = db.get(Workspace, account.workspace_id)
+        if (
+            ws
+            and ws.owner_account_id == linked_account.id
+            and payload.role != "admin"
+        ):
+            raise AppException(
+                status_code=409,
+                code="CANNOT_DOWNGRADE_OWNER",
+                message="Não é possível rebaixar o proprietário do espaço.",
+            )
+        linked_account.role = "admin" if payload.role == "admin" else "debtor"
     member.role = payload.role
     db.commit()
     db.refresh(member)

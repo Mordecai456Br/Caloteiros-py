@@ -22,6 +22,7 @@ def _seed_admin(
         phone="11999999999",
         password_hash=hash_password(password),
         role="admin",
+        is_global_admin=True,
         workspace_id=ws.id,
         status="active",
     )

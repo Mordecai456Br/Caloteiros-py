@@ -39,6 +39,7 @@ create table if not exists public.auth_accounts (
   phone text not null default '',
   password_hash text not null,
   role text not null default 'admin',
+  is_global_admin boolean not null default false,
   linked_entity_id uuid null references public.users(id) on delete set null,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   status text not null default 'active',
@@ -63,6 +64,7 @@ create table if not exists public.account_requests (
   phone text not null default '',
   password_hash text not null,
   status text not null default 'pending',
+  approved_account_id uuid null references public.auth_accounts(id) on delete set null,
   requested_at timestamptz not null default now(),
   reviewed_at timestamptz null,
   constraint account_requests_pkey primary key (id)
@@ -124,6 +126,9 @@ create table if not exists public.share_links (
   permissions_json text not null,
   visibility_json text not null,
   pin_hash text null,
+  pin_version integer not null default 1,
+  failed_pin_attempts integer not null default 0,
+  locked_until timestamptz null,
   expires_at date null,
   active boolean not null default true,
   access_count integer not null default 0,
@@ -163,3 +168,19 @@ create table if not exists public.loan_snapshots (
   payload_json text not null,
   constraint loan_snapshots_pkey primary key (id)
 );
+
+update public.payments p
+set loan_id = i."loanId"
+from public.installments i
+where p."installmentId" = i.id
+  and p.loan_id is null;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on table public.auth_accounts, public.account_requests, public.refresh_tokens from anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on table public.auth_accounts, public.account_requests, public.refresh_tokens from authenticated;
+  end if;
+end $$;

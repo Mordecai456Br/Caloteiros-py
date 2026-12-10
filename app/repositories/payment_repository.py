@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 import uuid
 
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.installment import Installment
@@ -32,7 +32,8 @@ class PaymentRepository:
 
     def get_total_paid_for_installment(self, installment_id: int) -> Decimal:
         stmt = select(func.coalesce(func.sum(Payment.amount), 0)).where(
-            Payment.installment_id == installment_id
+            Payment.installment_id == installment_id,
+            Payment.status == "confirmed",
         )
         result = self.db.scalar(stmt)
         return Decimal(str(result or 0))
@@ -40,8 +41,14 @@ class PaymentRepository:
     def get_total_paid_for_loan(self, loan_id: uuid.UUID) -> Decimal:
         stmt = (
             select(func.coalesce(func.sum(Payment.amount), 0))
-            .join(Installment, Payment.installment_id == Installment.id)
-            .where(Installment.loan_id == loan_id)
+            .outerjoin(Installment, Payment.installment_id == Installment.id)
+            .where(
+                or_(
+                    Payment.loan_id == loan_id,
+                    Installment.loan_id == loan_id,
+                ),
+                Payment.status == "confirmed",
+            )
         )
         result = self.db.scalar(stmt)
         return Decimal(str(result or 0))

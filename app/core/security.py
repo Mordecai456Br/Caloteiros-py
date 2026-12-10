@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
@@ -94,14 +95,29 @@ def decode_jwt(token: str) -> dict:
         signing_input,
         hashlib.sha256,
     ).digest()
-    if not hmac.compare_digest(_b64url_decode(sig_b64), expected_sig):
+    try:
+        decoded_sig = _b64url_decode(sig_b64)
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except (
+        binascii.Error,
+        ValueError,
+        TypeError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+    ) as exc:
+        raise AppException(
+            status_code=401,
+            code="INVALID_TOKEN",
+            message="Token de autenticação inválido.",
+        ) from exc
+
+    if not hmac.compare_digest(decoded_sig, expected_sig):
         raise AppException(
             status_code=401,
             code="INVALID_TOKEN",
             message="Assinatura de token inválida.",
         )
 
-    payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
     exp = payload.get("exp")
     if exp is None or datetime.now(timezone.utc).timestamp() > float(exp):
         raise AppException(
@@ -157,5 +173,17 @@ def require_admin(
             status_code=403,
             code="FORBIDDEN",
             message="Apenas administradores podem realizar esta ação.",
+        )
+    return account
+
+
+def require_global_admin(
+    account: AuthAccount = Depends(get_current_account),
+) -> AuthAccount:
+    if account.role != "admin" or not account.is_global_admin:
+        raise AppException(
+            status_code=403,
+            code="FORBIDDEN",
+            message="Apenas administradores globais podem realizar esta ação.",
         )
     return account

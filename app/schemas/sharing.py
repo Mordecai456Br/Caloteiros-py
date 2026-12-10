@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SharePermissionsSchema(BaseModel):
@@ -25,6 +25,11 @@ class ShareLinkCreate(BaseModel):
     target_type: Literal["loan", "entity", "group"]
     target_id: str
     title: str = Field(min_length=2, max_length=200)
+
+    @field_validator("target_id")
+    @classmethod
+    def _validate_target_uuid(cls, value: str) -> str:
+        return str(uuid.UUID(value))
     permissions: SharePermissionsSchema = Field(
         default_factory=SharePermissionsSchema
     )
@@ -82,8 +87,25 @@ class PublicPaymentSubmitRequest(BaseModel):
     receipt_url: str | None = None
     notes: str | None = None
 
+    @field_validator("amount")
+    @classmethod
+    def _validate_positive_cents(cls, value: Decimal) -> Decimal:
+        rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if rounded < Decimal("0.01"):
+            raise ValueError("O valor mínimo do pagamento é R$ 0,01.")
+        return rounded
+
 
 class PublicLoanRequestCreate(BaseModel):
     title: str = Field(min_length=3, max_length=200)
     principal_amount: Decimal = Field(gt=0)
+    requester_entity_id: uuid.UUID | None = None
     notes: str | None = None
+
+    @field_validator("principal_amount")
+    @classmethod
+    def _validate_positive_cents(cls, value: Decimal) -> Decimal:
+        rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if rounded < Decimal("0.01"):
+            raise ValueError("O valor mínimo solicitado é R$ 0,01.")
+        return rounded

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import re
+from urllib.parse import quote
 import uuid
 
 import httpx
@@ -15,30 +18,38 @@ def upload_receipt_to_supabase(
     content: bytes,
     content_type: str = "application/octet-stream",
 ) -> dict[str, str]:
-    safe_name = filename.replace(" ", "_")
+    base_name = os.path.basename(filename.replace("\\", "/"))
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", base_name).strip("._")
+    if not safe_name:
+        safe_name = "receipt.bin"
     object_path = f"{workspace_id}/{uuid.uuid4()}-{safe_name}"
+    encoded_path = quote(object_path, safe="/")
     public_url = (
         f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/public/"
-        f"{settings.SUPABASE_STORAGE_BUCKET}/{object_path}"
+        f"{settings.SUPABASE_STORAGE_BUCKET}/{encoded_path}"
     )
 
     if not settings.SUPABASE_SERVICE_ROLE_KEY:
-        # Local/test fallback when service role key is not configured
-        return {
-            "receipt_key": object_path,
-            "receipt_name": filename,
-            "receipt_url": public_url,
-        }
+        if settings.APP_ENV == "test":
+            return {
+                "receipt_key": object_path,
+                "receipt_name": safe_name,
+                "receipt_url": public_url,
+            }
+        raise AppException(
+            status_code=503,
+            code="STORAGE_NOT_CONFIGURED",
+            message="Armazenamento de comprovantes não configurado.",
+        )
 
     upload_url = (
         f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/"
-        f"{settings.SUPABASE_STORAGE_BUCKET}/{object_path}"
+        f"{settings.SUPABASE_STORAGE_BUCKET}/{encoded_path}"
     )
     headers = {
         "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
         "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
         "Content-Type": content_type,
-        "x-upsert": "true",
     }
     try:
         response = httpx.post(

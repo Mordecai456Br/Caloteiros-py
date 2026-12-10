@@ -17,6 +17,7 @@ from app.models.payment import Payment
 from app.models.sharing import Notification
 from app.models.taxonomy import Category, Group
 from app.models.user import User
+from app.services.finance_engine import effective_loan_status
 from app.schemas.workspace import (
     CategoryCreate,
     CategoryOut,
@@ -43,7 +44,7 @@ def _debtor_group_id(db: Session, account: AuthAccount) -> uuid.UUID | None:
 def _entity_to_out(u: User) -> EntityOut:
     return EntityOut(
         id=u.id,
-        name=u.name,
+        name=u.name or "",
         document=u.document or "",
         phone=u.phone or "",
         email=u.email or "",
@@ -447,22 +448,26 @@ def delete_category(
 # ---------------------------------------------------------------------------
 
 
+def _notifications_filter(account: AuthAccount):
+    if account.role != "admin":
+        return Notification.id.is_(None)
+    if account.is_global_admin:
+        return or_(
+            Notification.workspace_id == account.workspace_id,
+            Notification.workspace_id.is_(None),
+        )
+    return Notification.workspace_id == account.workspace_id
+
+
 @router.get("/notifications", response_model=list[NotificationOut])
 def list_notifications(
     account: AuthAccount = Depends(get_current_account),
     db: Session = Depends(get_db),
 ):
-    if account.role == "admin":
-        cond = or_(
-            Notification.workspace_id == account.workspace_id,
-            Notification.workspace_id.is_(None),
-        )
-    else:
-        cond = Notification.workspace_id == account.workspace_id
     return list(
         db.scalars(
             select(Notification)
-            .where(cond)
+            .where(_notifications_filter(account))
             .order_by(Notification.created_at.desc())
         )
     )
@@ -476,11 +481,13 @@ def mark_notification_read(
     account: AuthAccount = Depends(get_current_account),
     db: Session = Depends(get_db),
 ):
-    notif = db.get(Notification, notification_id)
-    if not notif or (
-        notif.workspace_id is not None
-        and notif.workspace_id != account.workspace_id
-    ):
+    notif = db.scalar(
+        select(Notification).where(
+            Notification.id == notification_id,
+            _notifications_filter(account),
+        )
+    )
+    if not notif:
         raise AppException(
             status_code=404,
             code="NOTIFICATION_NOT_FOUND",
@@ -497,14 +504,11 @@ def mark_all_notifications_read(
     account: AuthAccount = Depends(get_current_account),
     db: Session = Depends(get_db),
 ):
-    if account.role == "admin":
-        cond = or_(
-            Notification.workspace_id == account.workspace_id,
-            Notification.workspace_id.is_(None),
-        )
-    else:
-        cond = Notification.workspace_id == account.workspace_id
-    db.execute(update(Notification).where(cond).values(read=True))
+    db.execute(
+        update(Notification)
+        .where(_notifications_filter(account))
+        .values(read=True)
+    )
     db.commit()
     return {"ok": True}
 
@@ -551,19 +555,25 @@ def get_dashboard(
         (
             _outstanding(ln)
             for ln in loans
-            if ln.ui_status in ("active", "overdue")
+            if effective_loan_status(ln) in ("active", "overdue")
         ),
         Decimal("0.00"),
     )
     overdue_total = sum(
-        (_outstanding(ln) for ln in loans if ln.ui_status == "overdue"),
+        (
+            _outstanding(ln)
+            for ln in loans
+            if effective_loan_status(ln) == "overdue"
+        ),
         Decimal("0.00"),
     )
     active_loans_count = sum(
-        1 for ln in loans if ln.ui_status in ("active", "overdue")
+        1
+        for ln in loans
+        if effective_loan_status(ln) in ("active", "overdue")
     )
     pending_loan_requests_count = sum(
-        1 for ln in loans if ln.ui_status == "awaiting_approval"
+        1 for ln in loans if effective_loan_status(ln) == "awaiting_approval"
     )
 
     if loan_ids:

@@ -8,6 +8,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import AppException
 from app.models.installment import Installment, InstallmentStatus
 from app.models.loan import Loan, LoanStatus
 from app.models.payment import Payment
@@ -75,18 +76,24 @@ def rebuild_installments(
     for existing in list(loan.installments):
         db.delete(existing)
     db.flush()
+    db.expire(loan, ["installments"])
 
     safe_count = max(1, count)
-    per_inst = q2(total_amount / Decimal(safe_count))
+    total_cents = int((q2(total_amount) * 100).to_integral_value())
+    if total_cents < safe_count:
+        raise AppException(
+            status_code=422,
+            code="INVALID_INSTALLMENT_TOTAL",
+            message=(
+                "O valor total deve ser de pelo menos R$ 0,01 por parcela."
+            ),
+        )
+    base_cents, rem_cents = divmod(total_cents, safe_count)
     due_dates = build_due_dates(first_due_date, safe_count, frequency)
 
     for idx, due in enumerate(due_dates):
-        is_last = idx == safe_count - 1
-        amt = (
-            q2(total_amount - per_inst * Decimal(safe_count - 1))
-            if is_last
-            else per_inst
-        )
+        cents = base_cents + (1 if idx < rem_cents else 0)
+        amt = q2(Decimal(cents) / Decimal("100"))
         inst = Installment(
             loan_id=loan.id,
             number=idx + 1,
@@ -168,6 +175,38 @@ def recalculate_loan(db: Session, loan: Loan) -> Decimal:
             )
 
     return outstanding
+
+
+def effective_installment_status(
+    inst: Installment, today: date | None = None
+) -> str:
+    ref = today or date.today()
+    inst_amt = q2(Decimal(str(inst.amount)))
+    paid_amt = q2(Decimal(str(inst.paid_amount)))
+    if inst.ui_status == "paid" or paid_amt >= inst_amt:
+        return "paid"
+    if inst.due_date < ref:
+        return "overdue"
+    if paid_amt > Decimal("0.00"):
+        return "partial"
+    return "pending"
+
+
+def effective_loan_status(loan: Loan, today: date | None = None) -> str:
+    if loan.ui_status in (
+        "awaiting_approval",
+        "rejected",
+        "cancelled",
+        "settled",
+    ):
+        return loan.ui_status
+    ref = today or date.today()
+    if any(
+        effective_installment_status(i, ref) == "overdue"
+        for i in loan.installments
+    ):
+        return "overdue"
+    return loan.ui_status
 
 
 def record_activity(

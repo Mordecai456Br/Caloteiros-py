@@ -16,7 +16,7 @@ class LoanFilterStatus(str, enum.Enum):
 
 
 class LoanBase(BaseModel):
-    loan_request_id: uuid.UUID
+    loan_request_id: uuid.UUID | None = None
     principal_amount: Decimal = Field(..., gt=0)
     total_to_receive: Decimal = Field(..., gt=0)
     amount_received: Decimal = Field(default=Decimal("0.00"), ge=0)
