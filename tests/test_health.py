@@ -21,6 +21,7 @@ def test_health_check_response_structure_and_headers(
     assert body == {
         "status": "ok",
         "database": "connected",
+        "sheila": "Paiva",
     }
     assert "X-Request-ID" in response.headers
     assert "X-Process-Time" in response.headers
